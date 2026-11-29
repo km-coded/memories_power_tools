@@ -7,6 +7,10 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\TemplateResponse;
 use OCP\IRequest;
 
+use OCP\AppFramework\Http\Attribute\NoAdminRequired;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
+
+
 class PageController extends Controller {
     public function __construct(
         string $appName,
@@ -16,6 +20,7 @@ class PageController extends Controller {
     }
 
     #[NoAdminRequired]
+    #[NoCSRFRequired]
     public function index(): TemplateResponse {
         return new TemplateResponse('memories_power_tools', 'index');
     }
