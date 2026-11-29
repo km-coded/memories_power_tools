@@ -19,6 +19,7 @@ class StatusController extends Controller {
     }
 
     #[NoAdminRequired]
+    #[NoCSRFRequired]
     public function show(): JSONResponse {
         $memoriesEnabled = $this->appManager->isEnabledForUser('memories');
 
