@@ -14,7 +14,7 @@ use OCP\ICacheFactory;
 final class AnalyticsService {
     public const UNKNOWN = '__unknown__';
     private const CACHE_TTL = 300;
-    private const CACHE_VERSION = 'v1';
+    private const CACHE_VERSION = 'v2';
 
     private ICache $cache;
 
@@ -27,7 +27,7 @@ final class AnalyticsService {
     }
 
     /**
-     * @param array{body:?string,lens:?string,year:?int} $filters
+     * @param array{make:?string,model:?string,lens:?string,year:?int} $filters
      * @return array<string,mixed>
      */
     public function analyze(string $uid, array $filters, string $scopeMode, bool $refresh): array {
@@ -89,9 +89,12 @@ final class AnalyticsService {
         return $result;
     }
 
-    /** @param array{body:?string,lens:?string,year:?int} $f */
+    /** @param array{make:?string,model:?string,lens:?string,year:?int} $f */
     private function matches(Shot $s, array $f): bool {
-        if ($f['body'] !== null && ($s->body ?? self::UNKNOWN) !== $f['body']) {
+        if ($f['make'] !== null && ($s->make ?? self::UNKNOWN) !== $f['make']) {
+            return false;
+        }
+        if ($f['model'] !== null && ($s->model ?? self::UNKNOWN) !== $f['model']) {
             return false;
         }
         if ($f['lens'] !== null && ($s->lens ?? self::UNKNOWN) !== $f['lens']) {

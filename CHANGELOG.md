@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 - Unreleased
+
+- Cascading filters Make -> Model -> Lens. Model and lens options only contain what actually appears together in the photos (e.g. a Sony A7 II no longer offers M.Zuiko lenses unless you photographed that combination).
+- Equipment and Overview tabs follow the make/model/lens selection.
+- API: `body` parameter replaced by `make` + `model`; gear result gains a `makes` tree.
+
 ## 0.2.0 - Unreleased
 
 - Gear Analytics: bodies, lenses, body/lens pairings, usage over time.

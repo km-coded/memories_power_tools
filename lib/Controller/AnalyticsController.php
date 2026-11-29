@@ -30,11 +30,12 @@ class AnalyticsController extends Controller {
     /**
      * Equipment overview (always whole scope) plus statistics (filtered).
      *
-     * Query: body, lens (keys from the gear lists), year, scope=timeline|all, refresh=1
+     * Query: make, model, lens (keys from the gear tree), year, scope=timeline|all, refresh=1
      */
     #[NoAdminRequired]
     public function show(
-        string $body = '',
+        string $make = '',
+        string $model = '',
         string $lens = '',
         string $year = '',
         string $scope = 'timeline',
@@ -58,7 +59,8 @@ class AnalyticsController extends Controller {
         }
 
         $filters = [
-            'body' => $body !== '' ? $body : null,
+            'make' => $make !== '' ? $make : null,
+            'model' => $model !== '' ? $model : null,
             'lens' => $lens !== '' ? $lens : null,
             'year' => (ctype_digit($year) && (int)$year >= 1900 && (int)$year <= 2200) ? (int)$year : null,
         ];

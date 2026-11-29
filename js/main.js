@@ -38,7 +38,7 @@
 
         var state = {
             tab: 'overview',
-            filters: { body: '', lens: '', year: '', scope: 'timeline' },
+            filters: { make: '', model: '', lens: '', year: '', scope: 'timeline' },
             equiv: false,
             data: null,
             error: null,
@@ -47,7 +47,7 @@
 
         function load(refresh) {
             var p = new URLSearchParams();
-            ['body', 'lens', 'year', 'scope'].forEach(function (k) {
+            ['make', 'model', 'lens', 'year', 'scope'].forEach(function (k) {
                 if (state.filters[k]) { p.set(k, state.filters[k]); }
             });
             if (refresh) { p.set('refresh', '1'); }
@@ -73,9 +73,82 @@
             });
         }
 
+        // ---------- make -> model -> lens cascade (derived from what occurs together in the photos) ----------
+
+        /** Flat list of {mk, md, ln} leaves of the tree sent by the server. */
+        function leaves() {
+            var out = [];
+            if (!state.data) { return out; }
+            state.data.gear.makes.forEach(function (mk) {
+                mk.models.forEach(function (md) {
+                    md.lenses.forEach(function (ln) { out.push({ mk: mk, md: md, ln: ln }); });
+                });
+            });
+            return out;
+        }
+
+        /** Group leaves by one dimension -> [{key,name,count}] sorted by count. */
+        function aggregate(list, pick) {
+            var map = {};
+            list.forEach(function (l) {
+                var o = pick(l);
+                if (!map[o.key]) { map[o.key] = { key: o.key, name: o.name, count: 0 }; }
+                map[o.key].count += l.ln.count;
+            });
+            return Object.keys(map).map(function (k) { return map[k]; })
+                .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
+        }
+
+        function makeOptions() {
+            var f = state.filters;
+            return aggregate(leaves().filter(function (l) { return !f.lens || l.ln.key === f.lens; }),
+                function (l) { return l.mk; });
+        }
+        function modelOptions() {
+            var f = state.filters;
+            if (!f.make) { return []; }
+            return aggregate(leaves().filter(function (l) { return l.mk.key === f.make && (!f.lens || l.ln.key === f.lens); }),
+                function (l) { return l.md; });
+        }
+        function lensOptions() {
+            var f = state.filters;
+            return aggregate(leaves().filter(function (l) {
+                return (!f.make || l.mk.key === f.make) && (!f.model || l.md.key === f.model);
+            }), function (l) { return l.ln; });
+        }
+
         function setFilter(key, value) {
-            state.filters[key] = value;
+            var f = state.filters;
+            f[key] = value;
+            if (key === 'make') { f.model = ''; }
+            if (key === 'make' || key === 'model') {
+                // drop a lens that does not belong to the new selection
+                var ok = lensOptions().some(function (o) { return o.key === f.lens; });
+                if (!ok) { f.lens = ''; }
+            }
             load(false);
+        }
+
+        // gear lists, narrowed to the current make/model/lens selection
+        function visibleBodies() {
+            var f = state.filters;
+            var ls = leaves();
+            return state.data.gear.bodies.filter(function (b) {
+                if (f.make && b.make !== f.make) { return false; }
+                if (f.model && b.model !== f.model) { return false; }
+                if (f.lens && !ls.some(function (l) { return l.mk.key === b.make && l.md.key === b.model && l.ln.key === f.lens; })) { return false; }
+                return true;
+            });
+        }
+        function visibleLenses() {
+            var analyzed = state.data.meta.analyzed || 1;
+            var counts = {};
+            lensOptions().forEach(function (o) { counts[o.key] = o.count; });
+            return state.data.gear.lenses.filter(function (l) { return counts[l.key] !== undefined; })
+                .map(function (l) {
+                    return Object.assign({}, l, { count: counts[l.key], share: counts[l.key] / analyzed });
+                })
+                .sort(function (a, b) { return b.count - a.count; });
         }
 
         // ---------- building blocks ----------
@@ -128,36 +201,41 @@
             }));
         }
 
-        function select(label, value, options, onChange) {
+        function select(label, value, options, onChange, disabled) {
             var sel = h('select', { 'aria-label': label, onchange: function (e) { onChange(e.target.value); } },
                 options.map(function (o) {
                     var opt = h('option', { value: o[0], text: o[1] });
                     if (o[0] === value) { opt.selected = true; }
                     return opt;
                 }));
-            sel.disabled = state.loading;
+            sel.disabled = !!(state.loading || disabled);
             return h('label', { class: 'mpt-field' }, [h('span', { text: label }), sel]);
         }
 
         // ---------- sections ----------
 
         function renderFilters() {
-            var g = state.data ? state.data.gear : { bodies: [], lenses: [], years: [] };
-            var bodyOpts = [['', 'All bodies']].concat(g.bodies.map(function (b) { return [b.key, b.name + ' (' + fmtInt(b.count) + ')']; }));
-            var lensOpts = [['', 'All lenses']].concat(g.lenses.map(function (l) { return [l.key, l.name + ' (' + fmtInt(l.count) + ')']; }));
+            var f = state.filters;
+            var g = state.data ? state.data.gear : { years: [] };
+            var opt = function (o) { return [o.key, o.name + ' (' + fmtInt(o.count) + ')']; };
+
+            var makeOpts = [['', 'All makes']].concat(makeOptions().map(opt));
+            var modelOpts = [['', f.make ? 'All models' : 'Select a make first']].concat(modelOptions().map(opt));
+            var lensOpts = [['', f.make ? 'All matching lenses' : 'All lenses']].concat(lensOptions().map(opt));
             var yearOpts = [['', 'All years']].concat(g.years.slice().reverse().map(function (y) { return [String(y.year), String(y.year)]; }));
             var scopeOpts = [['timeline', 'Memories timeline folder(s)'], ['all', 'All my files']];
 
             return h('div', { class: 'mpt-filters' }, [
-                select('Body', state.filters.body, bodyOpts, function (v) { setFilter('body', v); }),
-                select('Lens', state.filters.lens, lensOpts, function (v) { setFilter('lens', v); }),
-                select('Year', state.filters.year, yearOpts, function (v) { setFilter('year', v); }),
-                select('Scope', state.filters.scope, scopeOpts, function (v) { setFilter('scope', v); }),
+                select('Make', f.make, makeOpts, function (v) { setFilter('make', v); }),
+                select('Model', f.model, modelOpts, function (v) { setFilter('model', v); }, !f.make),
+                select('Lens', f.lens, lensOpts, function (v) { setFilter('lens', v); }),
+                select('Year', f.year, yearOpts, function (v) { setFilter('year', v); }),
+                select('Scope', f.scope, scopeOpts, function (v) { setFilter('scope', v); }),
                 h('button', { class: 'mpt-btn', type: 'button', onclick: function () { load(true); }, text: 'Refresh' }),
-                (state.filters.body || state.filters.lens || state.filters.year)
+                (f.make || f.model || f.lens || f.year)
                     ? h('button', {
                         class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Clear filters',
-                        onclick: function () { state.filters.body = ''; state.filters.lens = ''; state.filters.year = ''; load(false); },
+                        onclick: function () { f.make = ''; f.model = ''; f.lens = ''; f.year = ''; load(false); },
                     })
                     : null,
             ]);
@@ -175,23 +253,28 @@
                 (m.cached ? '' : ' in ' + m.duration_ms + ' ms') });
         }
 
-        function showStatsFor(kind, key) {
-            state.filters[kind] = key;
+        function showStatsFor(kind, entry) {
+            var f = state.filters;
+            if (kind === 'body') { f.make = entry.make; f.model = entry.model; f.lens = ''; }
+            else { f.make = ''; f.model = ''; f.lens = entry.key; }
             state.tab = 'stats';
             load(false);
         }
 
         function renderOverview() {
             var d = state.data, s = d.stats, sum = s.summary, g = d.gear;
-            var realBodies = g.bodies.filter(function (b) { return b.key !== UNKNOWN; });
-            var realLenses = g.lenses.filter(function (l) { return l.key !== UNKNOWN; });
-            var filtered = state.filters.body || state.filters.lens || state.filters.year;
+            var bodies = visibleBodies(), lenses = visibleLenses();
+            var realBodies = bodies.filter(function (b) { return b.key !== UNKNOWN; });
+            var realLenses = lenses.filter(function (l) { return l.key !== UNKNOWN; });
+            var f = state.filters;
+            var filtered = f.make || f.model || f.lens || f.year;
+            var unknownLens = lenses.filter(function (l) { return l.key === UNKNOWN; })[0];
 
             var kpis = h('div', { class: 'mpt-kpis' }, [
                 kpi('Photos', fmtInt(s.total), filtered ? 'matching filters' : 'with EXIF'),
                 kpi('Period', sum.first ? sum.first.slice(0, 4) + '–' + sum.last.slice(0, 4) : '–', sum.first ? sum.first + ' → ' + sum.last : null),
                 kpi('Bodies', String(realBodies.length)),
-                kpi('Lenses', String(realLenses.length), g.unknown_lens ? fmtInt(g.unknown_lens) + ' without lens info' : null),
+                kpi('Lenses', String(realLenses.length), unknownLens ? fmtInt(unknownLens.count) + ' without lens info' : null),
                 kpi('Median focal length', dash(sum.median_focal, ' mm'), sum.median_focal35 !== null ? '35mm-equiv. ' + sum.median_focal35 + ' mm' : null),
                 kpi('Favourite focal length', dash(sum.favorite_focal, ' mm')),
                 kpi('Median aperture', dash(sum.median_aperture)),
@@ -203,17 +286,17 @@
             return h('div', { class: 'mpt-stack' }, [
                 kpis,
                 h('div', { class: 'mpt-two' }, [
-                    card('Top bodies', 'click for statistics', hbars(g.bodies.slice(0, 6).map(function (b) { return { key: b.key, name: b.name, count: b.count, share: b.share }; }),
-                        function (r) { showStatsFor('body', r.key); })),
-                    card('Top lenses', 'click for statistics', hbars(g.lenses.slice(0, 6).map(function (l) { return { key: l.key, name: l.name, count: l.count, share: l.share }; }),
-                        function (r) { showStatsFor('lens', r.key); })),
+                    card('Top bodies', 'click for statistics', hbars(bodies.slice(0, 6).map(function (b) { return { entry: b, name: b.name, count: b.count, share: b.share }; }),
+                        function (r) { showStatsFor('body', r.entry); })),
+                    card('Top lenses', 'click for statistics', hbars(lenses.slice(0, 6).map(function (l) { return { entry: l, name: l.name, count: l.count, share: l.share }; }),
+                        function (r) { showStatsFor('lens', r.entry); })),
                 ]),
                 card('Photos per year', null, barChart(s.years)),
             ]);
         }
 
-        function gearCard(kind, e) {
-            var related = e.related.map(function (r) {
+        function gearCard(kind, e, allowedPeers) {
+            var related = e.related.filter(function (r) { return !allowedPeers || allowedPeers[r.key]; }).map(function (r) {
                 return h('span', { class: 'mpt-chip', title: r.name, text: r.name + ' · ' + fmtInt(r.count) });
             });
             var facts = [];
@@ -222,29 +305,37 @@
             if (e.aperture_widest !== null) { facts.push('widest used f/' + e.aperture_widest); }
             if (e.median_iso !== null) { facts.push('median ISO ' + e.median_iso); }
 
+            var bar = h('div', { class: 'mpt-hbar-fill' });
+            bar.style.width = Math.min(100, e.share * 100) + '%';
+
             return h('article', { class: 'mpt-gear' }, [
                 h('div', { class: 'mpt-gear-head' }, [
                     h('h3', { text: e.name, title: e.name }),
                     h('span', { class: 'mpt-gear-count', text: fmtInt(e.count) + ' · ' + fmtPct(e.share) }),
                 ]),
-                h('div', { class: 'mpt-hbar-track' }, (function () {
-                    var f = h('div', { class: 'mpt-hbar-fill' });
-                    f.style.width = Math.min(100, e.share * 100) + '%';
-                    return f;
-                })()),
+                h('div', { class: 'mpt-hbar-track' }, bar),
                 h('p', { class: 'mpt-facts', text: facts.join(' · ') }),
                 related.length ? h('div', { class: 'mpt-chips' }, [h('span', { class: 'mpt-chips-label', text: kind === 'body' ? 'Lenses:' : 'Bodies:' })].concat(related)) : null,
                 e.years.length > 1 ? barChart(e.years.map(function (y) { return { label: String(y.year), count: y.count }; })) : null,
-                h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Show statistics', onclick: function () { showStatsFor(kind, e.key); } }),
+                h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Show statistics', onclick: function () { showStatsFor(kind, e); } }),
             ]);
         }
 
         function renderGear() {
-            var g = state.data.gear;
+            var f = state.filters;
+            var bodies = visibleBodies(), lenses = visibleLenses();
+            var bodyKeys = null;
+            if (f.make || f.model) {
+                bodyKeys = {};
+                bodies.forEach(function (b) { bodyKeys[b.key] = true; });
+            }
+            var note = (f.make || f.model || f.lens)
+                ? 'Showing only equipment that appears together in your photos for the current make/model/lens selection.'
+                : 'Lenses are listed with the bodies they were actually used on.';
             return h('div', { class: 'mpt-stack' }, [
-                h('p', { class: 'mpt-meta', text: 'Equipment lists always cover the whole scope; they ignore the body/lens/year filters.' }),
-                card('Bodies', fmtInt(g.bodies.length) + ' found', h('div', { class: 'mpt-gear-grid' }, g.bodies.map(function (b) { return gearCard('body', b); }))),
-                card('Lenses', fmtInt(g.lenses.length) + ' found', h('div', { class: 'mpt-gear-grid' }, g.lenses.map(function (l) { return gearCard('lens', l); }))),
+                h('p', { class: 'mpt-meta', text: note }),
+                card('Bodies', fmtInt(bodies.length) + ' found', h('div', { class: 'mpt-gear-grid' }, bodies.map(function (b) { return gearCard('body', b, null); }))),
+                card('Lenses', fmtInt(lenses.length) + ' found', h('div', { class: 'mpt-gear-grid' }, lenses.map(function (l) { return gearCard('lens', l, bodyKeys); }))),
             ]);
         }
 

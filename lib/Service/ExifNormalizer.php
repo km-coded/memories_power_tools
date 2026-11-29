@@ -76,6 +76,8 @@ final class ExifNormalizer {
 
         return new Shot(
             body: $body !== '' ? $body : null,
+            make: $make !== '' ? $make : null,
+            model: $model !== '' ? $model : null,
             lens: $this->lens($exif),
             focal: $this->range($this->number($exif['FocalLength'] ?? null), 1.0, 3000.0),
             focal35: $this->range(

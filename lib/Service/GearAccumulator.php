@@ -13,14 +13,23 @@ final class GearAccumulator {
     private array $lenses = [];
     /** @var array<int,int> */
     private array $years = [];
+    /** @var array<string,array<string,array<string,int>>> make => model => lens => count */
+    private array $tree = [];
 
     public function add(Shot $s): void {
         $b = $s->body ?? AnalyticsService::UNKNOWN;
         $l = $s->lens ?? AnalyticsService::UNKNOWN;
         $year = $s->year();
 
+        $mk = $s->make ?? AnalyticsService::UNKNOWN;
+        $md = $s->model ?? AnalyticsService::UNKNOWN;
+
         $this->bodies[$b] ??= self::blank();
+        $this->bodies[$b]['make'] = $mk;
+        $this->bodies[$b]['model'] = $md;
         self::touch($this->bodies[$b], $s, $l, $year);
+
+        $this->tree[$mk][$md][$l] = ($this->tree[$mk][$md][$l] ?? 0) + 1;
 
         $this->lenses[$l] ??= self::blank();
         self::touch($this->lenses[$l], $s, $b, $year);
@@ -42,14 +51,46 @@ final class GearAccumulator {
             'bodies' => self::format($this->bodies, $total),
             'lenses' => self::format($this->lenses, $total),
             'years' => $years,
+            'makes' => $this->makeTree(),
             'unknown_body' => $this->bodies[AnalyticsService::UNKNOWN]['count'] ?? 0,
             'unknown_lens' => $this->lenses[AnalyticsService::UNKNOWN]['count'] ?? 0,
         ];
     }
 
+    /**
+     * make -> model -> lens tree with counts, sorted by usage.
+     * The UI derives all cascading dropdown options from this.
+     *
+     * @return list<array<string,mixed>>
+     */
+    private function makeTree(): array {
+        $byCount = static fn (array $a, array $b): int => ($b['count'] <=> $a['count']) ?: strcmp($a['key'], $b['key']);
+
+        $makes = [];
+        foreach ($this->tree as $mk => $models) {
+            $modelRows = [];
+            $makeTotal = 0;
+            foreach ($models as $md => $lenses) {
+                $lensRows = [];
+                foreach ($lenses as $ln => $c) {
+                    $lensRows[] = ['key' => (string)$ln, 'name' => self::name((string)$ln), 'count' => $c];
+                }
+                usort($lensRows, $byCount);
+                $modelTotal = array_sum($lenses);
+                $makeTotal += $modelTotal;
+                $modelRows[] = ['key' => (string)$md, 'name' => self::name((string)$md), 'count' => $modelTotal, 'lenses' => $lensRows];
+            }
+            usort($modelRows, $byCount);
+            $makes[] = ['key' => (string)$mk, 'name' => self::name((string)$mk), 'count' => $makeTotal, 'models' => $modelRows];
+        }
+        usort($makes, $byCount);
+        return $makes;
+    }
+
     /** @return array<string,mixed> */
     private static function blank(): array {
         return [
+            'make' => null, 'model' => null,
             'count' => 0, 'first' => null, 'last' => null,
             'years' => [], 'peers' => [], 'iso' => [],
             'fmin' => null, 'fmax' => null, 'amin' => null, 'amax' => null,
@@ -109,6 +150,8 @@ final class GearAccumulator {
             $out[] = [
                 'key' => (string)$key,
                 'name' => self::name((string)$key),
+                'make' => $e['make'],
+                'model' => $e['model'],
                 'count' => $e['count'],
                 'share' => $total > 0 ? round($e['count'] / $total, 4) : 0,
                 'first' => $e['first'] !== null ? gmdate('Y-m-d', $e['first']) : null,

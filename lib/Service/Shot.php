@@ -9,6 +9,8 @@ namespace OCA\MemoriesPowerTools\Service;
 final class Shot {
     public function __construct(
         public readonly ?string $body,
+        public readonly ?string $make,
+        public readonly ?string $model,
         public readonly ?string $lens,
         public readonly ?float $focal,
         public readonly ?float $focal35,
