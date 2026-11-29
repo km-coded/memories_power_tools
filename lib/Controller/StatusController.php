@@ -7,6 +7,7 @@ use OCP\App\IAppManager;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\JSONResponse;
+use OCP\IDBConnection;
 use OCP\IRequest;
 
 class StatusController extends Controller {
@@ -14,24 +15,24 @@ class StatusController extends Controller {
         string $appName,
         IRequest $request,
         private IAppManager $appManager,
+        private IDBConnection $db,
     ) {
         parent::__construct($appName, $request);
     }
 
     #[NoAdminRequired]
-    #[NoCSRFRequired]
     public function show(): JSONResponse {
-        $memoriesEnabled = $this->appManager->isEnabledForUser('memories');
-
         return new JSONResponse([
             'app' => 'memories_power_tools',
-            'version' => '0.1.0',
+            'version' => $this->appManager->getAppVersion('memories_power_tools'),
             'memories' => [
-                'installed_and_enabled' => $memoriesEnabled,
+                'installed_and_enabled' => $this->appManager->isEnabledForUser('memories'),
+                'index_table_present' => $this->db->tableExists('memories'),
             ],
             'extension_api' => [
                 'available' => false,
-                'note' => 'Waiting for the upstream Memories extension API proposal.',
+                'note' => 'Waiting for the upstream Memories extension API proposal. '
+                    . 'Analytics read the Memories EXIF index through MemoriesExifRepository only.',
             ],
         ]);
     }

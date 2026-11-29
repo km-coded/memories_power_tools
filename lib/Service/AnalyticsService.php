@@ -1,0 +1,105 @@
+<?php
+declare(strict_types=1);
+
+namespace OCA\MemoriesPowerTools\Service;
+
+use OCP\ICache;
+use OCP\ICacheFactory;
+
+/**
+ * One streaming pass over the user's Memories EXIF index:
+ *  - equipment overview is always computed for the whole scope (so filter lists stay complete)
+ *  - statistics are computed for the photos matching the filters
+ */
+final class AnalyticsService {
+    public const UNKNOWN = '__unknown__';
+    private const CACHE_TTL = 300;
+    private const CACHE_VERSION = 'v1';
+
+    private ICache $cache;
+
+    public function __construct(
+        private MemoriesExifRepository $repository,
+        private ExifNormalizer $normalizer,
+        ICacheFactory $cacheFactory,
+    ) {
+        $this->cache = $cacheFactory->createLocal('memories_power_tools');
+    }
+
+    /**
+     * @param array{body:?string,lens:?string,year:?int} $filters
+     * @return array<string,mixed>
+     */
+    public function analyze(string $uid, array $filters, string $scopeMode, bool $refresh): array {
+        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filters, $scopeMode]));
+        if (!$refresh) {
+            $hit = $this->cache->get($key);
+            if (is_string($hit)) {
+                $data = json_decode($hit, true);
+                if (is_array($data)) {
+                    $data['meta']['cached'] = true;
+                    return $data;
+                }
+            }
+        }
+
+        $t0 = microtime(true);
+        $scope = $this->repository->resolveScope($uid, $scopeMode);
+        $gear = new GearAccumulator();
+        $stats = new StatsAccumulator();
+        $analyzed = 0;
+        $skipped = 0;
+
+        foreach ($this->repository->iterate($scope) as $row) {
+            $exif = $row['exif'];
+            if (is_string($exif)) {
+                $exif = json_decode($exif, true);
+            }
+            if (!is_array($exif) || $exif === []) {
+                $skipped++;
+                continue;
+            }
+
+            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null);
+            $analyzed++;
+            $gear->add($shot);
+            if ($this->matches($shot, $filters)) {
+                $stats->add($shot);
+            }
+        }
+
+        $result = [
+            'meta' => [
+                'analyzed' => $analyzed,
+                'skipped_no_exif' => $skipped,
+                'scope' => ['mode' => $scope['mode'], 'paths' => $scope['paths']],
+                'filters' => $filters,
+                'generated_at' => gmdate('c'),
+                'duration_ms' => (int)round((microtime(true) - $t0) * 1000),
+                'cached' => false,
+            ],
+            'gear' => $gear->result($analyzed),
+            'stats' => $stats->result(),
+        ];
+
+        $json = json_encode($result, JSON_INVALID_UTF8_SUBSTITUTE);
+        if ($json !== false) {
+            $this->cache->set($key, $json, self::CACHE_TTL);
+        }
+        return $result;
+    }
+
+    /** @param array{body:?string,lens:?string,year:?int} $f */
+    private function matches(Shot $s, array $f): bool {
+        if ($f['body'] !== null && ($s->body ?? self::UNKNOWN) !== $f['body']) {
+            return false;
+        }
+        if ($f['lens'] !== null && ($s->lens ?? self::UNKNOWN) !== $f['lens']) {
+            return false;
+        }
+        if ($f['year'] !== null && $s->year() !== $f['year']) {
+            return false;
+        }
+        return true;
+    }
+}

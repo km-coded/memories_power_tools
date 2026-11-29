@@ -3,19 +3,16 @@
 A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/memories) with advanced photography analytics and metadata tools.
 
 **App ID:** `memories_power_tools`  
-**Current version:** `0.1.0` (foundation scaffold)  
+**Current version:** `0.2.0` (Equipment & Statistics)  
 **License:** AGPL-3.0-or-later
 
 ## Current state
 
-This first scaffold provides:
-
-- A standalone Nextcloud app identity and navigation entry
-- A basic dashboard
-- A status endpoint that checks whether Memories is enabled for the current user
-- A clean separation point for future feature modules
-
-No Memories database tables are read or modified yet. No metadata is written.
+- **Overview** – KPIs (photos, period, bodies, lenses, median focal length / aperture / ISO / shutter, typical light) and top gear.
+- **Equipment** – every camera body and lens found in the EXIF data: shot count, share, first/last use, used focal range, widest aperture used, median ISO, per-year usage and which lens was used on which body (and vice versa).
+- **Statistics** – focal length (actual and 35mm-equivalent), most used focal lengths, aperture, ISO and shutter speed in 1/3-stop buckets, light conditions (EV at ISO 100), time of day, weekday, month and year.
+- Filters for body, lens and year, scope switch (Memories timeline folders / all files), manual refresh. Results are cached per user for 5 minutes.
+- Read-only. No metadata is written, no Memories tables are modified.
 
 ## Requirements
 
@@ -45,19 +42,23 @@ Open **Memories Power Tools** from the Nextcloud navigation.
 
 `GET /index.php/apps/memories_power_tools/api/status`
 
-Returns the app version and whether Memories is enabled for the current user. This is a diagnostic endpoint, not the future Memories Extension API.
+Returns the app version and whether Memories is enabled for the current user. Diagnostic endpoint, not the future Memories Extension API.
 
-## Planned modules
+`GET /index.php/apps/memories_power_tools/api/analytics?body=&lens=&year=&scope=timeline|all&refresh=1`
 
-1. Gear Analytics
-2. Photography Statistics
-3. Metadata Health
+Returns `meta`, `gear` (always for the whole scope) and `stats` (for the filtered photos). `body` / `lens` are the `key` values from the gear lists (`__unknown__` = not recorded).
+
+## Modules
+
+1. Gear Analytics – done (0.2.0)
+2. Photography Statistics – done (0.2.0)
+3. Metadata Health – planned
 4. GPS Manager (database-first; optional file writing only after format-specific validation and backup/rollback support)
 
 ## Architecture rules
 
 - Memories remains the source of truth for the photo library and extracted metadata.
-- Do not couple to undocumented Memories database tables.
+- Do not couple to undocumented Memories database tables. **Interim exception (0.2.0):** there is no supported API for EXIF data yet, so `lib/Service/MemoriesExifRepository.php` reads `memories.fileid, datetaken, epoch, exif` (read-only, photos only). It is the single class that knows the Memories schema; replace it once an API exists.
 - Prefer a supported Memories API; if necessary, propose the missing API upstream.
 - Metadata corrections are database-first.
 - File metadata writes must be opt-in, format-tested, backed up, validated after writing and logged.
@@ -66,4 +67,11 @@ Returns the app version and whether Memories is enabled for the current user. Th
 
 ## Development status
 
-This is an initial scaffold, not yet a production-ready release. The PHP files and route wiring should be tested against the target Nextcloud 34+ instance before deployment.
+Not yet a production-ready release. The PHP was not executed against a live Nextcloud while writing 0.2.0 – test on the target Nextcloud 34+ instance first, and watch `nextcloud.log` for `memories_power_tools`.
+
+## Known limits
+
+- Only the user's own storage is analysed (no files shared from other users, no external storage mounts outside the home storage).
+- Timeline folders are read from the Memories user setting `timelinePath` (default `Photos`); switch scope to "All my files" if that does not match your setup.
+- Photographic values depend on what Memories stores in its `exif` JSON (Make, Model, LensModel, FocalLength, FNumber, ISO, ExposureTime, ...). Photos missing a field are simply left out of that chart; the coverage ("n of N photos") is shown per chart.
+- Body names are normalised (e.g. `E-M1MarkII` -> `Olympus E-M1 Mark II`, common Sony `ILCE-*`/`DSC-RX100*` codes -> marketing names). Extend `ExifNormalizer::MODEL_ALIASES` for more.
