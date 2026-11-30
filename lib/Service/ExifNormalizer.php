@@ -293,34 +293,6 @@ final class ExifNormalizer {
         return preg_match('/^\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?\s*mm$/i', $v) === 1;
     }
 
-    private function isLensCode(string $v): bool {
-        return preg_match('/^\d+ \d+ \d+$/', $v) === 1;
-    }
-
-    private function isJunkLens(string $v): bool {
-        return is_numeric($v) || preg_match('~^(unknown|none|n/a|-+|\?+)$~i', $v) === 1;
-    }
-
-    private function describeLensInfo(mixed $v, string $brand): ?string {
-        $text = is_array($v) ? implode(' ', array_map('strval', array_filter($v, 'is_scalar'))) : (is_scalar($v) ? (string)$v : '');
-        if (preg_match_all('~\d+(?:\.\d+)?~', $text, $m) < 2) {
-            return null;
-        }
-        $n = array_map('floatval', $m[0]);
-        if ($n[0] <= 0) {
-            return null;
-        }
-        $fmt = static fn (float $x): string => rtrim(rtrim(number_format($x, 1, '.', ''), '0'), '.');
-        $desc = $n[0] === $n[1] ? $fmt($n[0]) . 'mm' : $fmt($n[0]) . '–' . $fmt($n[1]) . 'mm';
-        if (isset($n[2]) && $n[2] > 0) {
-            $desc .= ' f/' . $fmt($n[2]);
-            if (isset($n[3]) && $n[3] > 0 && $n[3] !== $n[2]) {
-                $desc .= '–' . $fmt($n[3]);
-            }
-        }
-        return trim($brand . ' ' . $desc);
-    }
-
     private function str(mixed $v): ?string {
         if (!is_string($v) && !is_int($v) && !is_float($v)) {
             return null;

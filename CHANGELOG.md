@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3 - Unreleased
+
+- Fix: 0.3.1 and 0.3.2 declared `isLensCode`, `isJunkLens` and `describeLensInfo` twice in `ExifNormalizer` (PHP fatal "Cannot redeclare" -> HTTP 500 on every analytics request). Duplicates removed.
+
 ## 0.3.2 - Unreleased
 
 - 35mm-equivalent focal length is now derived for bodies that do not write it (Olympus E-410 and similar): from `ScaleFactor35efl` or the Olympus Equipment `FocalPlaneDiagonal` (43.27 mm / diagonal).
