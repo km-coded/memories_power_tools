@@ -18,6 +18,7 @@ final class Shot {
         public readonly ?int $iso,
         public readonly ?float $shutter,
         public readonly ?int $timestamp,
+        public readonly string $device = DeviceClassifier::CAMERA,
     ) {
     }
 

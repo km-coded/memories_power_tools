@@ -2,7 +2,7 @@
     'use strict';
 
     var UNKNOWN = '__unknown__';
-    var TABS = [['overview', 'Overview'], ['gear', 'Equipment'], ['stats', 'Statistics']];
+    var TABS = [['overview', 'Overview'], ['gear', 'Equipment'], ['stats', 'Statistics'], ['settings', 'Settings']];
     var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -35,6 +35,8 @@
         var urlAnalytics = root.dataset.urlAnalytics;
         var version = root.dataset.version || '';
         var token = (document.head && document.head.dataset.requesttoken) || '';
+        var urlSettings = root.dataset.urlSettings;
+        var urlDiagnostics = root.dataset.urlDiagnostics;
 
         var state = {
             tab: 'overview',
@@ -43,7 +45,81 @@
             data: null,
             error: null,
             loading: false,
+            settings: null,
+            draft: null,
+            saved: false,
+            savingSettings: false,
+            settingsError: null,
+            diag: null,
+            diagLoading: false,
+            diagError: null,
         };
+
+        function request(url, init) {
+            var opts = Object.assign({ credentials: 'same-origin' }, init || {});
+            opts.headers = Object.assign({ requesttoken: token, Accept: 'application/json' }, opts.headers || {});
+            return fetch(url, opts).then(function (r) {
+                return r.json().catch(function () { return {}; }).then(function (body) {
+                    if (!r.ok) { throw new Error(body.message || ('HTTP ' + r.status)); }
+                    return body;
+                });
+            });
+        }
+
+        function loadSettings() {
+            request(urlSettings).then(function (st) {
+                state.settings = st;
+                state.draft = Object.assign({}, st);
+            }).catch(function (e) {
+                state.settingsError = e.message || String(e);
+            }).then(render);
+        }
+
+        function saveSettings() {
+            var d = state.draft;
+            state.savingSettings = true;
+            state.saved = false;
+            state.settingsError = null;
+            render();
+            request(urlSettings, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    mergeOlympusOm: !!d.mergeOlympusOm,
+                    excludeSmartphones: !!d.excludeSmartphones,
+                    excludeActionCams: !!d.excludeActionCams,
+                    lensAliases: d.lensAliases || '',
+                }),
+            }).then(function (st) {
+                state.settings = st;
+                state.draft = Object.assign({}, st);
+                state.saved = true;
+                // make/model keys may have changed (Olympus merge), so drop equipment filters
+                var f = state.filters;
+                f.make = ''; f.model = ''; f.lens = '';
+                load(false);
+            }).catch(function (e) {
+                state.settingsError = e.message || String(e);
+            }).then(function () {
+                state.savingSettings = false;
+                render();
+            });
+        }
+
+        function runDiagnostics() {
+            state.diagLoading = true;
+            state.diag = null;
+            state.diagError = null;
+            render();
+            request(urlDiagnostics + '?scope=' + encodeURIComponent(state.filters.scope)).then(function (d) {
+                state.diag = d;
+            }).catch(function (e) {
+                state.diagError = e.message || String(e);
+            }).then(function () {
+                state.diagLoading = false;
+                render();
+            });
+        }
 
         function load(refresh) {
             var p = new URLSearchParams();
@@ -55,15 +131,7 @@
             state.error = null;
             render();
 
-            fetch(urlAnalytics + '?' + p.toString(), {
-                credentials: 'same-origin',
-                headers: { requesttoken: token, Accept: 'application/json' },
-            }).then(function (r) {
-                return r.json().catch(function () { return {}; }).then(function (body) {
-                    if (!r.ok) { throw new Error(body.message || ('HTTP ' + r.status)); }
-                    return body;
-                });
-            }).then(function (data) {
+            request(urlAnalytics + '?' + p.toString()).then(function (data) {
                 state.data = data;
             }).catch(function (e) {
                 state.error = e.message || String(e);
@@ -249,6 +317,9 @@
             return h('p', { class: 'mpt-meta', text:
                 fmtInt(m.analyzed) + ' photos with EXIF analysed (' + scope + ')' +
                 (m.skipped_no_exif ? ' · ' + fmtInt(m.skipped_no_exif) + ' without EXIF skipped' : '') +
+                (m.excluded && (m.excluded.smartphone || m.excluded.action)
+                    ? ' · hidden by settings: ' + fmtInt(m.excluded.smartphone) + ' smartphone, ' + fmtInt(m.excluded.action) + ' action-cam photos'
+                    : '') +
                 ' · ' + (m.cached ? 'cached ' : 'computed ') + when +
                 (m.cached ? '' : ' in ' + m.duration_ms + ' ms') });
         }
@@ -384,11 +455,98 @@
             ]);
         }
 
+        // ---------- settings ----------
+
+        function checkbox(label, hint, key) {
+            var input = h('input', {
+                type: 'checkbox', id: 'mpt-' + key,
+                onchange: function (e) { state.draft[key] = e.target.checked; state.saved = false; },
+            });
+            input.checked = !!state.draft[key];
+            return h('label', { class: 'mpt-setting', for: 'mpt-' + key }, [
+                input,
+                h('span', {}, [h('strong', { text: label }), hint ? h('small', { text: hint }) : null]),
+            ]);
+        }
+
+        function renderDiagnostics() {
+            if (state.diagLoading) { return h('p', { class: 'mpt-empty', text: 'Scanning EXIF fields…' }); }
+            if (state.diagError) { return h('div', { class: 'mpt-notice mpt-notice-error' }, [h('p', { text: state.diagError })]); }
+            if (!state.diag) { return null; }
+            var d = state.diag;
+            return h('div', { class: 'mpt-stack' }, [
+                h('p', { class: 'mpt-meta', text: fmtInt(d.scanned) + ' photos scanned' + (d.truncated ? ' (limit reached, partial)' : '') }),
+            ].concat(d.makes.map(function (m) {
+                var keyRows = m.lens_keys.length
+                    ? h('table', { class: 'mpt-table' }, [
+                        h('thead', {}, h('tr', {}, [h('th', { text: 'EXIF key' }), h('th', { text: 'Photos' }), h('th', { text: 'Sample values' })])),
+                        h('tbody', {}, m.lens_keys.map(function (k) {
+                            return h('tr', {}, [
+                                h('td', { text: k.key }),
+                                h('td', { text: fmtInt(k.count) }),
+                                h('td', { text: k.samples.join('  |  ') }),
+                            ]);
+                        })),
+                    ])
+                    : h('p', { class: 'mpt-empty', text: 'No lens-related key at all in the stored EXIF of these photos.' });
+                return card(m.make, fmtInt(m.photos) + ' photos · lens found ' + fmtInt(m.recognized) + ' · missing ' + fmtInt(m.missing), h('div', {}, [
+                    keyRows,
+                    h('details', { class: 'mpt-details' }, [
+                        h('summary', { text: 'All stored EXIF keys (top ' + m.top_keys.length + ')' }),
+                        h('p', { class: 'mpt-keys', text: m.top_keys.map(function (k) { return k.key + ' (' + fmtInt(k.count) + ')'; }).join(', ') }),
+                    ]),
+                ]));
+            })));
+        }
+
+        function renderSettings() {
+            if (state.settingsError && !state.draft) {
+                return h('div', { class: 'mpt-notice mpt-notice-error' }, [h('strong', { text: 'Could not load settings' }), h('p', { text: state.settingsError })]);
+            }
+            if (!state.draft) { return h('p', { class: 'mpt-empty', text: 'Loading settings…' }); }
+            var dev = state.data && state.data.meta.devices;
+            var devHint = function (n) { return dev ? fmtInt(n) + ' photos detected in your library' : null; };
+
+            return h('div', { class: 'mpt-stack' }, [
+                card('Equipment grouping', null, h('div', { class: 'mpt-settings' }, [
+                    checkbox('Treat Olympus and OM System as one make', 'Make filter shows "Olympus / OM System"; individual bodies keep their own names.', 'mergeOlympusOm'),
+                ])),
+                card('Hide devices', 'excluded from all statistics and equipment lists', h('div', { class: 'mpt-settings' }, [
+                    checkbox('Hide smartphones & tablets', dev ? devHint(dev.smartphone) : 'Detected by make/model (Apple, Google, Samsung SM-*, Xiaomi, Huawei, Sony Xperia, …) and "back/front camera" lens names.', 'excludeSmartphones'),
+                    checkbox('Hide action cams & drones', dev ? devHint(dev.action) : 'GoPro, DJI, Insta360, Garmin, Akaso, SJCAM, Sony FDR-X/HDR-AS, …', 'excludeActionCams'),
+                ])),
+                card('Lens names', 'optional', h('div', {}, [
+                    h('p', { class: 'mpt-meta', text: 'One rule per line: raw EXIF value = display name. The raw value can be a lens name or a numeric lens code (e.g. Olympus "0 22 10"). Use this to name lenses the EXIF only identifies by code, or to merge spelling variants. Lines starting with # are ignored.' }),
+                    (function () {
+                        var ta = h('textarea', {
+                            class: 'mpt-textarea', rows: '7', spellcheck: 'false',
+                            placeholder: 'OLYMPUS M.12-40mm F2.8 = M.Zuiko 12-40mm f/2.8 PRO\n0 22 10 = M.Zuiko 12-40mm f/2.8 PRO',
+                            oninput: function (e) { state.draft.lensAliases = e.target.value; state.saved = false; },
+                        });
+                        ta.value = state.draft.lensAliases || '';
+                        return ta;
+                    })(),
+                ])),
+                h('div', { class: 'mpt-actions' }, [
+                    h('button', { class: 'mpt-btn mpt-btn-primary', type: 'button', text: state.savingSettings ? 'Saving…' : 'Save settings', onclick: saveSettings }),
+                    state.saved ? h('span', { class: 'mpt-saved', text: 'Saved. Analytics were refreshed.' }) : null,
+                    state.settingsError ? h('span', { class: 'mpt-error-text', text: state.settingsError }) : null,
+                ]),
+                card('Lens diagnostics', 'why is my lens not detected?', h('div', {}, [
+                    h('p', { class: 'mpt-meta', text: 'Scans the EXIF Memories stored for your photos and lists, per make, every lens-related field with sample values and how many photos end up without a recognised lens.' }),
+                    h('button', { class: 'mpt-btn', type: 'button', text: 'Scan lens fields', onclick: runDiagnostics }),
+                    renderDiagnostics(),
+                ])),
+            ]);
+        }
+
         // ---------- main render ----------
 
         function render() {
             var content;
-            if (state.error) {
+            if (state.tab === 'settings') {
+                content = renderSettings();
+            } else if (state.error) {
                 content = h('div', { class: 'mpt-notice mpt-notice-error' }, [h('strong', { text: 'Could not load analytics' }), h('p', { text: state.error })]);
             } else if (!state.data) {
                 content = h('p', { class: 'mpt-empty', text: 'Analysing your library…' });
@@ -416,8 +574,8 @@
             var nodes = [
                 h('h1', { text: 'Memories Power Tools' }),
                 h('p', { class: 'subtitle', text: 'Equipment analytics & photography statistics' + (version ? ' · v' + version : '') }),
-                renderFilters(),
-                renderMeta(),
+                state.tab === 'settings' ? null : renderFilters(),
+                state.tab === 'settings' ? null : renderMeta(),
                 tabs,
                 state.loading && state.data ? h('div', { class: 'mpt-loading', text: 'Updating…' }) : null,
                 h('div', { class: 'mpt-content' + (state.loading ? ' mpt-dim' : '') }, content),
@@ -426,6 +584,7 @@
         }
 
         render();
+        loadSettings();
         load(false);
     }
 

@@ -63,10 +63,25 @@ final class ExifNormalizer {
         'dsc-rx100m7' => 'RX100 VII',
     ];
 
-    public function fromExif(array $exif, mixed $datetaken = null, mixed $epoch = null): Shot {
-        $make = $this->cleanMake($this->str($exif['Make'] ?? null) ?? '');
-        $model = $this->cleanModel($this->str($exif['Model'] ?? null) ?? '', $make);
-        $body = trim($make . ' ' . $model);
+    /** EXIF keys that may carry the lens, in order of preference (names / codes, not LensInfo). */
+    private const LENS_KEYS = ['LensModel', 'Lens', 'LensID', 'LensType', 'LensSpec'];
+
+    public function __construct(private DeviceClassifier $classifier) {
+    }
+
+    public function fromExif(array $exif, mixed $datetaken = null, mixed $epoch = null, ?UserSettings $settings = null): Shot {
+        $settings ??= new UserSettings();
+
+        $rawMake = $this->str($exif['Make'] ?? null) ?? '';
+        $brand = $this->cleanMake($rawMake);
+        $model = $this->cleanModel($this->str($exif['Model'] ?? null) ?? '', $brand);
+        // body keeps the real brand ("Olympus E-M1 Mark II"); only the make filter merges Olympus/OM System
+        $body = trim($brand . ' ' . $model);
+        $make = ($settings->mergeOlympusOm && ($brand === 'Olympus' || $brand === 'OM System'))
+            ? UserSettings::MERGED_OLYMPUS
+            : $brand;
+
+        $lens = $this->lens($exif, $brand, $settings);
 
         $aperture = $this->number($exif['FNumber'] ?? $exif['Aperture'] ?? null);
         if ($aperture === null) {
@@ -78,7 +93,7 @@ final class ExifNormalizer {
             body: $body !== '' ? $body : null,
             make: $make !== '' ? $make : null,
             model: $model !== '' ? $model : null,
-            lens: $this->lens($exif),
+            lens: $lens,
             focal: $this->range($this->number($exif['FocalLength'] ?? null), 1.0, 3000.0),
             focal35: $this->range(
                 $this->number($exif['FocalLengthIn35mmFormat'] ?? $exif['FocalLengthIn35mmFilm'] ?? null),
@@ -89,6 +104,7 @@ final class ExifNormalizer {
             iso: $this->iso($exif['ISO'] ?? $exif['ISOSpeedRatings'] ?? null),
             shutter: $this->range($this->number($exif['ExposureTime'] ?? $exif['ShutterSpeed'] ?? null), 0.000001, 3600.0),
             timestamp: $this->timestamp($datetaken, $epoch),
+            device: $this->classifier->classify($rawMake, $model, $lens),
         );
     }
 
@@ -160,18 +176,73 @@ final class ExifNormalizer {
         return ($n !== null && $n >= 6 && $n <= 4000000) ? (int)round($n) : null;
     }
 
-    private function lens(array $exif): ?string {
-        foreach (['LensModel', 'Lens', 'LensType', 'LensID'] as $key) {
+    private function lens(array $exif, string $brand, UserSettings $settings): ?string {
+        $candidates = [];
+        foreach (self::LENS_KEYS as $key) {
             $v = $this->str($exif[$key] ?? null);
-            if ($v !== null && !$this->isJunkLens($v)) {
-                return $v;
+            if ($v !== null) {
+                $candidates[] = $v;
             }
         }
-        return null;
+
+        // 1. user alias table wins (raw name or lens code => display name)
+        foreach ($candidates as $c) {
+            $alias = $settings->lensAlias($c);
+            if ($alias !== null) {
+                return $alias;
+            }
+        }
+        // 2. a real lens name
+        foreach ($candidates as $c) {
+            if (!$this->isJunkLens($c) && !$this->isLensCode($c) && !$this->isSpecOnly($c)) {
+                return $c;
+            }
+        }
+        // 3. Olympus-style numeric lens type ("0 22 10"): keep it distinct instead of "unknown"
+        foreach ($candidates as $c) {
+            if ($this->isLensCode($c) && $c !== '0 0 0') {
+                return trim($brand . ' lens code ' . $c);
+            }
+        }
+        // 4. last resort: only a focal range / spec is known ("12.0 - 40.0 mm" or LensInfo: min max fmin fmax)
+        foreach ($candidates as $c) {
+            if ($this->isSpecOnly($c)) {
+                return trim($brand . ' ' . $c);
+            }
+        }
+        return $this->describeLensInfo($exif['LensInfo'] ?? null, $brand);
+    }
+
+    private function isSpecOnly(string $v): bool {
+        return preg_match('/^\d+(?:\.\d+)?(?:\s*-\s*\d+(?:\.\d+)?)?\s*mm$/i', $v) === 1;
+    }
+
+    private function isLensCode(string $v): bool {
+        return preg_match('/^\d+ \d+ \d+$/', $v) === 1;
     }
 
     private function isJunkLens(string $v): bool {
         return is_numeric($v) || preg_match('~^(unknown|none|n/a|-+|\?+)$~i', $v) === 1;
+    }
+
+    private function describeLensInfo(mixed $v, string $brand): ?string {
+        $text = is_array($v) ? implode(' ', array_map('strval', array_filter($v, 'is_scalar'))) : (is_scalar($v) ? (string)$v : '');
+        if (preg_match_all('~\d+(?:\.\d+)?~', $text, $m) < 2) {
+            return null;
+        }
+        $n = array_map('floatval', $m[0]);
+        if ($n[0] <= 0) {
+            return null;
+        }
+        $fmt = static fn (float $x): string => rtrim(rtrim(number_format($x, 1, '.', ''), '0'), '.');
+        $desc = $n[0] === $n[1] ? $fmt($n[0]) . 'mm' : $fmt($n[0]) . '–' . $fmt($n[1]) . 'mm';
+        if (isset($n[2]) && $n[2] > 0) {
+            $desc .= ' f/' . $fmt($n[2]);
+            if (isset($n[3]) && $n[3] > 0 && $n[3] !== $n[2]) {
+                $desc .= '–' . $fmt($n[3]);
+            }
+        }
+        return trim($brand . ' ' . $desc);
     }
 
     private function str(mixed $v): ?string {

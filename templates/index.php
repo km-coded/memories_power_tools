@@ -7,6 +7,8 @@
         <div class="section">
             <div id="mpt-root"
                  data-url-analytics="<?php p($_['urlAnalytics']); ?>"
+                 data-url-settings="<?php p($_['urlSettings']); ?>"
+                 data-url-diagnostics="<?php p($_['urlDiagnostics']); ?>"
                  data-version="<?php p($_['version']); ?>">
                 <h1>Memories Power Tools</h1>
                 <p class="subtitle">Loading…</p>

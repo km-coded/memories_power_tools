@@ -14,13 +14,14 @@ use OCP\ICacheFactory;
 final class AnalyticsService {
     public const UNKNOWN = '__unknown__';
     private const CACHE_TTL = 300;
-    private const CACHE_VERSION = 'v2';
+    private const CACHE_VERSION = 'v3';
 
     private ICache $cache;
 
     public function __construct(
         private MemoriesExifRepository $repository,
         private ExifNormalizer $normalizer,
+        private SettingsService $settingsService,
         ICacheFactory $cacheFactory,
     ) {
         $this->cache = $cacheFactory->createLocal('memories_power_tools');
@@ -31,7 +32,8 @@ final class AnalyticsService {
      * @return array<string,mixed>
      */
     public function analyze(string $uid, array $filters, string $scopeMode, bool $refresh): array {
-        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filters, $scopeMode]));
+        $settings = $this->settingsService->get($uid);
+        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filters, $scopeMode, $settings->toArray()]));
         if (!$refresh) {
             $hit = $this->cache->get($key);
             if (is_string($hit)) {
@@ -49,6 +51,8 @@ final class AnalyticsService {
         $stats = new StatsAccumulator();
         $analyzed = 0;
         $skipped = 0;
+        $devices = [DeviceClassifier::CAMERA => 0, DeviceClassifier::SMARTPHONE => 0, DeviceClassifier::ACTION => 0];
+        $excluded = [DeviceClassifier::SMARTPHONE => 0, DeviceClassifier::ACTION => 0];
 
         foreach ($this->repository->iterate($scope) as $row) {
             $exif = $row['exif'];
@@ -60,7 +64,16 @@ final class AnalyticsService {
                 continue;
             }
 
-            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null);
+            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
+            $devices[$shot->device]++;
+            if ($shot->device === DeviceClassifier::SMARTPHONE && $settings->excludeSmartphones) {
+                $excluded[DeviceClassifier::SMARTPHONE]++;
+                continue;
+            }
+            if ($shot->device === DeviceClassifier::ACTION && $settings->excludeActionCams) {
+                $excluded[DeviceClassifier::ACTION]++;
+                continue;
+            }
             $analyzed++;
             $gear->add($shot);
             if ($this->matches($shot, $filters)) {
@@ -72,6 +85,9 @@ final class AnalyticsService {
             'meta' => [
                 'analyzed' => $analyzed,
                 'skipped_no_exif' => $skipped,
+                'devices' => $devices,
+                'excluded' => $excluded,
+                'settings' => $settings->toArray(),
                 'scope' => ['mode' => $scope['mode'], 'paths' => $scope['paths']],
                 'filters' => $filters,
                 'generated_at' => gmdate('c'),

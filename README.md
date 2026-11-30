@@ -3,7 +3,7 @@
 A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/memories) with advanced photography analytics and metadata tools.
 
 **App ID:** `memories_power_tools`  
-**Current version:** `0.2.1` (Equipment & Statistics)  
+**Current version:** `0.3.0` (Equipment & Statistics)  
 **License:** AGPL-3.0-or-later
 
 ## Current state
@@ -12,6 +12,7 @@ A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/m
 - **Equipment** – every camera body and lens found in the EXIF data: shot count, share, first/last use, used focal range, widest aperture used, median ISO, per-year usage and which lens was used on which body (and vice versa).
 - **Statistics** – focal length (actual and 35mm-equivalent), most used focal lengths, aperture, ISO and shutter speed in 1/3-stop buckets, light conditions (EV at ISO 100), time of day, weekday, month and year.
 - Cascading filters Make -> Model -> Lens (options derived from what actually occurs together in your photos), plus year, scope switch (Memories timeline folders / all files), manual refresh. Results are cached per user for 5 minutes.
+- Settings (per user): Olympus/OM System merge, hide smartphones / action cams, lens name rules; lens diagnostics.
 - Read-only. No metadata is written, no Memories tables are modified.
 
 ## Requirements

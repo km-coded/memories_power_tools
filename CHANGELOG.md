@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 - Unreleased
+
+- Settings tab (stored per user): merge Olympus / OM System into one make, hide smartphones & tablets, hide action cams & drones.
+- Lens detection: more EXIF lens fields (LensModel, Lens, LensID, LensType, LensSpec), Olympus numeric lens codes kept distinct ("Olympus lens code 0 22 10"), spec-only fallback from LensInfo.
+- Lens name rules in Settings (`raw EXIF value = display name`) to name coded lenses and merge spelling variants.
+- Lens diagnostics: per make, which lens-related EXIF fields Memories stored (with sample values) and how many photos lack a lens.
+- API: `GET/POST /api/settings`, `GET /api/diagnostics`; analytics `meta` gains `devices`, `excluded`, `settings`.
+
 ## 0.2.1 - Unreleased
 
 - Cascading filters Make -> Model -> Lens. Model and lens options only contain what actually appears together in the photos (e.g. a Sony A7 II no longer offers M.Zuiko lenses unless you photographed that combination).

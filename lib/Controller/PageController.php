@@ -30,6 +30,8 @@ class PageController extends Controller {
 
         return new TemplateResponse('memories_power_tools', 'index', [
             'urlAnalytics' => $this->urlGenerator->linkToRoute('memories_power_tools.analytics.show'),
+            'urlSettings' => $this->urlGenerator->linkToRoute('memories_power_tools.settings.show'),
+            'urlDiagnostics' => $this->urlGenerator->linkToRoute('memories_power_tools.settings.diagnostics'),
             'version' => $this->appManager->getAppVersion('memories_power_tools'),
         ]);
     }

@@ -5,7 +5,7 @@
     <name>Memories Power Tools</name>
     <summary>Advanced photography analytics and metadata tools for Memories</summary>
     <description>Standalone companion app for Nextcloud Memories. Adds equipment analytics and photography statistics, with metadata tools planned.</description>
-    <version>0.2.1</version>
+    <version>0.3.0</version>
     <licence>agpl</licence>
     <author>Memories Power Tools contributors</author>
     <category>multimedia</category>
