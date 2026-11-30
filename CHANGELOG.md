@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2 - Unreleased
+
+- 35mm-equivalent focal length is now derived for bodies that do not write it (Olympus E-410 and similar): from `ScaleFactor35efl` or the Olympus Equipment `FocalPlaneDiagonal` (43.27 mm / diagonal).
+
 ## 0.3.1 - Unreleased
 
 - Olympus Equipment block as lens source: older bodies (E-410, ...) write no LensModel, only LensType plus MinFocalLength / MaxFocalLength / MaxApertureAtMinFocal / MaxApertureAtMaxFocal. Without a lens name the lens is now labelled e.g. "Olympus 14–42mm f/3.5–5.6 · code 0 1 0" (spec + code) instead of a bare code; alias rules still match the raw code.

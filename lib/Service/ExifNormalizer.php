@@ -89,23 +89,45 @@ final class ExifNormalizer {
             $aperture = $apex !== null ? 2 ** ($apex / 2) : null;
         }
 
+        $focal = $this->range($this->number($exif['FocalLength'] ?? null), 1.0, 3000.0);
+        $focal35 = $this->range(
+            $this->number($exif['FocalLengthIn35mmFormat'] ?? $exif['FocalLengthIn35mmFilm'] ?? null),
+            1.0,
+            3000.0,
+        );
+        if ($focal35 === null && $focal !== null) {
+            $focal35 = $this->equivalentFocal($exif, $focal);
+        }
+
         return new Shot(
             body: $body !== '' ? $body : null,
             make: $make !== '' ? $make : null,
             model: $model !== '' ? $model : null,
             lens: $lens,
-            focal: $this->range($this->number($exif['FocalLength'] ?? null), 1.0, 3000.0),
-            focal35: $this->range(
-                $this->number($exif['FocalLengthIn35mmFormat'] ?? $exif['FocalLengthIn35mmFilm'] ?? null),
-                1.0,
-                3000.0,
-            ),
+            focal: $focal,
+            focal35: $focal35,
             aperture: $this->range($aperture, 0.7, 128.0),
             iso: $this->iso($exif['ISO'] ?? $exif['ISOSpeedRatings'] ?? null),
             shutter: $this->range($this->number($exif['ExposureTime'] ?? $exif['ShutterSpeed'] ?? null), 0.000001, 3600.0),
             timestamp: $this->timestamp($datetaken, $epoch),
             device: $this->classifier->classify($rawMake, $model, $lens),
         );
+    }
+
+    /**
+     * 35mm-equivalent focal length for bodies that do not write it (e.g. Olympus E-410):
+     * uses ScaleFactor35efl, or the sensor diagonal from the Olympus Equipment block.
+     */
+    private function equivalentFocal(array $exif, float $focal): ?float {
+        $scale = $this->number($exif['ScaleFactor35efl'] ?? null);
+        if ($scale === null) {
+            $diag = $this->number($exif['FocalPlaneDiagonal'] ?? null);
+            $scale = ($diag !== null && $diag > 3.0 && $diag < 60.0) ? 43.267 / $diag : null;
+        }
+        if ($scale === null || $scale < 0.5 || $scale > 12.0) {
+            return null;
+        }
+        return $this->range($focal * $scale, 1.0, 3000.0);
     }
 
     public function cleanMake(string $make): string {
