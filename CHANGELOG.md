@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 - Unreleased
+
+- Olympus Equipment block as lens source: older bodies (E-410, ...) write no LensModel, only LensType plus MinFocalLength / MaxFocalLength / MaxApertureAtMinFocal / MaxApertureAtMaxFocal. Without a lens name the lens is now labelled e.g. "Olympus 14–42mm f/3.5–5.6 · code 0 1 0" (spec + code) instead of a bare code; alias rules still match the raw code.
+- Lens diagnostics also lists those Equipment fields.
+
 ## 0.3.0 - Unreleased
 
 - Settings tab (stored per user): merge Olympus / OM System into one make, hide smartphones & tablets, hide action cams & drones.

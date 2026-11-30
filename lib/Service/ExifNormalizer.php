@@ -198,19 +198,73 @@ final class ExifNormalizer {
                 return $c;
             }
         }
-        // 3. Olympus-style numeric lens type ("0 22 10"): keep it distinct instead of "unknown"
+        // 3. Olympus-style numeric lens type ("0 22 10"): keep it distinct, add the spec when known
+        $spec = $this->equipmentSpec($exif) ?? $this->describeLensInfo($exif['LensInfo'] ?? null);
         foreach ($candidates as $c) {
             if ($this->isLensCode($c) && $c !== '0 0 0') {
-                return trim($brand . ' lens code ' . $c);
+                return $spec !== null
+                    ? trim($brand . ' ' . $spec) . ' · code ' . $c
+                    : trim($brand . ' lens code ' . $c);
             }
         }
-        // 4. last resort: only a focal range / spec is known ("12.0 - 40.0 mm" or LensInfo: min max fmin fmax)
+        // 4. last resort: only a spec is known (bare "12.0 - 40.0 mm", Olympus Equipment fields, LensInfo)
         foreach ($candidates as $c) {
             if ($this->isSpecOnly($c)) {
                 return trim($brand . ' ' . $c);
             }
         }
-        return $this->describeLensInfo($exif['LensInfo'] ?? null, $brand);
+        return $spec !== null ? trim($brand . ' ' . $spec) : null;
+    }
+
+    /**
+     * Olympus Equipment block (older bodies such as the E-410 only write the lens here):
+     * MinFocalLength / MaxFocalLength / MaxApertureAtMinFocal / MaxApertureAtMaxFocal.
+     */
+    private function equipmentSpec(array $exif): ?string {
+        $min = $this->number($exif['MinFocalLength'] ?? null);
+        $max = $this->number($exif['MaxFocalLength'] ?? null);
+        if ($min === null || $max === null || $min <= 0 || $max < $min) {
+            return null;
+        }
+        return $this->specText(
+            $min,
+            $max,
+            $this->number($exif['MaxApertureAtMinFocal'] ?? null),
+            $this->number($exif['MaxApertureAtMaxFocal'] ?? null),
+        );
+    }
+
+    private function specText(float $min, float $max, ?float $fa, ?float $fb): string {
+        $fmt = static fn (float $x): string => rtrim(rtrim(number_format($x, 1, '.', ''), '0'), '.');
+        $desc = $fmt($min) === $fmt($max) ? $fmt($min) . 'mm' : $fmt($min) . '–' . $fmt($max) . 'mm';
+        if ($fa !== null && $fa > 0) {
+            $desc .= ' f/' . $fmt($fa);
+            if ($fb !== null && $fb > 0 && $fmt($fb) !== $fmt($fa)) {
+                $desc .= '–' . $fmt($fb);
+            }
+        }
+        return $desc;
+    }
+
+    private function isLensCode(string $v): bool {
+        return preg_match('/^\d+ \d+ \d+$/', $v) === 1;
+    }
+
+    private function isJunkLens(string $v): bool {
+        return is_numeric($v) || preg_match('~^(unknown|none|n/a|-+|\?+)$~i', $v) === 1;
+    }
+
+    /** LensInfo: "min max fmin fmax" -> "12-40mm f/2.8" (no brand) */
+    private function describeLensInfo(mixed $v): ?string {
+        $text = is_array($v) ? implode(' ', array_map('strval', array_filter($v, 'is_scalar'))) : (is_scalar($v) ? (string)$v : '');
+        if (preg_match_all('~\d+(?:\.\d+)?~', $text, $m) < 2) {
+            return null;
+        }
+        $n = array_map('floatval', $m[0]);
+        if ($n[0] <= 0 || $n[1] < $n[0]) {
+            return null;
+        }
+        return $this->specText($n[0], $n[1], $n[2] ?? null, $n[3] ?? null);
     }
 
     private function isSpecOnly(string $v): bool {

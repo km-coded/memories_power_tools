@@ -3,7 +3,7 @@
 A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/memories) with advanced photography analytics and metadata tools.
 
 **App ID:** `memories_power_tools`  
-**Current version:** `0.3.0` (Equipment & Statistics)  
+**Current version:** `0.3.1` (Equipment & Statistics)  
 **License:** AGPL-3.0-or-later
 
 ## Current state

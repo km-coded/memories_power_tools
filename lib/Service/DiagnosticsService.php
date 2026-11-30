@@ -11,6 +11,8 @@ final class DiagnosticsService {
     private const MAX_ROWS = 30000;
     private const SAMPLES = 3;
     private const TOP_KEYS = 60;
+    /** Olympus Equipment fields that describe the lens when no lens name is written (e.g. E-410) */
+    private const SPEC_KEYS = ['MinFocalLength', 'MaxFocalLength', 'MaxApertureAtMinFocal', 'MaxApertureAtMaxFocal', 'MaxAperture'];
 
     public function __construct(
         private MemoriesExifRepository $repository,
@@ -51,7 +53,7 @@ final class DiagnosticsService {
             foreach ($exif as $k => $v) {
                 $k = (string)$k;
                 $makes[$mk]['keys'][$k] = ($makes[$mk]['keys'][$k] ?? 0) + 1;
-                if (stripos($k, 'lens') === false) {
+                if (stripos($k, 'lens') === false && !in_array($k, self::SPEC_KEYS, true)) {
                     continue;
                 }
                 $makes[$mk]['lens_keys'][$k] ??= ['count' => 0, 'samples' => []];
