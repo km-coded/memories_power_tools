@@ -25,10 +25,10 @@ Nextcloud's standard `info.xml` dependency schema does not provide a general app
 
 ## Install for development
 
-Copy or symlink this folder to your Nextcloud `custom_apps` directory:
+Copy or symlink this folder to your Nextcloud `apps` directory:
 
 ```bash
-ln -s /path/to/memories_power_tools /path/to/nextcloud/custom_apps/memories_power_tools
+ln -s /path/to/memories_power_tools /path/to/nextcloud/memories_power_tools
 ```
 
 Enable it:
@@ -51,8 +51,8 @@ Returns `meta`, `gear` (always for the whole scope) and `stats` (for the filtere
 
 ## Modules
 
-1. Gear Analytics – done (0.2.0)
-2. Photography Statistics – done (0.2.0)
+1. Gear Analytics – done (since 0.2.0)
+2. Photography Statistics – done (since 0.2.0)
 3. Metadata Health – planned
 4. GPS Manager (database-first; optional file writing only after format-specific validation and backup/rollback support)
 
@@ -65,10 +65,6 @@ Returns `meta`, `gear` (always for the whole scope) and `stats` (for the filtere
 - File metadata writes must be opt-in, format-tested, backed up, validated after writing and logged.
 - No AI features and no image editing.
 - The future Memories extension discovery protocol is not assumed to exist yet. Integration will be added once the upstream proposal is agreed.
-
-## Development status
-
-Not yet a production-ready release. The PHP was not executed against a live Nextcloud while writing 0.2.0 – test on the target Nextcloud 34+ instance first, and watch `nextcloud.log` for `memories_power_tools`.
 
 ## Known limits
 
