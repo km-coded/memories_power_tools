@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 - Unreleased
+
+- New "Photos" tab: thumbnail grid of the photos behind the current filters (make / model / lens / year / scope), newest or oldest first, loads more while scrolling, lightbox with previous/next (arrow keys) and "Open in Files".
+- Drill-down: click a bar in Focal length, Aperture, ISO, Shutter, Light (EV), Time of day, Weekday or Month to see exactly those photos; clicking a year bar filters by year. Equipment cards got a "Show photos" button.
+- `GET /api/photos` (filters + chart bins + paging). The matching id list is cached per filter for 5 minutes; thumbnails come from Nextcloud's own preview endpoint.
+- Hidden smartphones / action cams stay hidden in the photo list too.
+
 ## 0.3.3 - Unreleased
 
 - Fix: 0.3.1 and 0.3.2 declared `isLensCode`, `isJunkLens` and `describeLensInfo` twice in `ExifNormalizer` (PHP fatal "Cannot redeclare" -> HTTP 500 on every analytics request). Duplicates removed.

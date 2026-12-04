@@ -141,3 +141,28 @@
 .mpt-table th, .mpt-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--color-border); vertical-align: top; word-break: break-word; }
 .mpt-details { margin-top: 8px; font-size: 12px; }
 .mpt-keys { color: var(--color-text-maxcontrast); line-height: 1.6; word-break: break-word; }
+
+/* photos */
+.mpt-photo-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.mpt-photo-tools .mpt-seg { margin-bottom: 0; }
+.mpt-chip-drill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; font-size: 13px; background: var(--color-primary-element-light, var(--color-background-dark)); }
+.mpt-chip-x { margin: 0; padding: 0 6px; border: none; background: transparent; cursor: pointer; font-size: 16px; line-height: 1; color: inherit; }
+.mpt-photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.mpt-tile { position: relative; margin: 0; padding: 0; aspect-ratio: 1; overflow: hidden; border: none; border-radius: var(--border-radius-large); background: var(--color-background-dark); cursor: pointer; }
+.mpt-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mpt-tile:hover img { opacity: .88; }
+.mpt-tile-date { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 4px; font-size: 11px; color: #fff; text-align: left; background: linear-gradient(transparent, rgba(0, 0, 0, .65)); }
+.mpt-sentinel { height: 1px; }
+.mpt-btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.mpt-bar.mpt-clickable { cursor: pointer; }
+
+/* lightbox */
+.mpt-lb { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .93); }
+.mpt-lb-img { max-width: 96vw; max-height: 82vh; object-fit: contain; }
+.mpt-lb-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 14px; align-items: center; justify-content: center; padding: 12px 16px; color: #fff; font-size: 13px; background: rgba(0, 0, 0, .55); }
+.mpt-lb-cap { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mpt-lb-btn { position: absolute; margin: 0; width: 48px; height: 64px; border: none; border-radius: 8px; background: rgba(255, 255, 255, .12); color: #fff; font-size: 34px; line-height: 1; cursor: pointer; }
+.mpt-lb-btn:hover { background: rgba(255, 255, 255, .25); }
+.mpt-lb-prev { left: 8px; top: 50%; transform: translateY(-50%); }
+.mpt-lb-next { right: 8px; top: 50%; transform: translateY(-50%); }
+.mpt-lb-close { right: 8px; top: 8px; height: 48px; }

@@ -30,9 +30,21 @@ class PageController extends Controller {
 
         return new TemplateResponse('memories_power_tools', 'index', [
             'urlAnalytics' => $this->urlGenerator->linkToRoute('memories_power_tools.analytics.show'),
+            'urlPhotos' => $this->urlGenerator->linkToRoute('memories_power_tools.photos.index'),
+            'urlPreview' => $this->routeOrFallback('core.Preview.getPreviewByFileId', [], '/index.php/core/preview'),
+            'urlFile' => $this->routeOrFallback('files.view.showFile', ['fileid' => '__ID__'], '/index.php/f/__ID__'),
             'urlSettings' => $this->urlGenerator->linkToRoute('memories_power_tools.settings.show'),
             'urlDiagnostics' => $this->urlGenerator->linkToRoute('memories_power_tools.settings.diagnostics'),
             'version' => $this->appManager->getAppVersion('memories_power_tools'),
         ]);
+    }
+
+    /** Core/Files routes can differ between Nextcloud versions; fall back to the stable paths. */
+    private function routeOrFallback(string $route, array $params, string $fallbackPath): string {
+        try {
+            return $this->urlGenerator->linkToRoute($route, $params);
+        } catch (\Throwable) {
+            return $this->urlGenerator->getWebroot() . $fallbackPath;
+        }
     }
 }

@@ -6,6 +6,7 @@ return [
         ['name' => 'page#index', 'url' => '/', 'verb' => 'GET'],
         ['name' => 'status#show', 'url' => '/api/status', 'verb' => 'GET'],
         ['name' => 'analytics#show', 'url' => '/api/analytics', 'verb' => 'GET'],
+        ['name' => 'photos#index', 'url' => '/api/photos', 'verb' => 'GET'],
         ['name' => 'settings#show', 'url' => '/api/settings', 'verb' => 'GET'],
         ['name' => 'settings#save', 'url' => '/api/settings', 'verb' => 'POST'],
         ['name' => 'settings#diagnostics', 'url' => '/api/diagnostics', 'verb' => 'GET'],

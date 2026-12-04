@@ -3,7 +3,7 @@
 A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/memories) with advanced photography analytics and metadata tools.
 
 **App ID:** `memories_power_tools`  
-**Current version:** `0.3.3` (Equipment & Statistics)  
+**Current version:** `0.4.0` (Equipment & Statistics)  
 **License:** AGPL-3.0-or-later
 
 ## Current state
@@ -12,6 +12,7 @@ A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/m
 - **Equipment** – every camera body and lens found in the EXIF data: shot count, share, first/last use, used focal range, widest aperture used, median ISO, per-year usage and which lens was used on which body (and vice versa).
 - **Statistics** – focal length (actual and 35mm-equivalent), most used focal lengths, aperture, ISO and shutter speed in 1/3-stop buckets, light conditions (EV at ISO 100), time of day, weekday, month and year.
 - Cascading filters Make -> Model -> Lens (options derived from what actually occurs together in your photos), plus year, scope switch (Memories timeline folders / all files), manual refresh. Results are cached per user for 5 minutes.
+- **Photos** – thumbnail grid for the current filters, drill-down from every chart bar, lightbox.
 - Settings (per user): Olympus/OM System merge, hide smartphones / action cams, lens name rules; lens diagnostics.
 - Read-only. No metadata is written, no Memories tables are modified.
 
@@ -25,10 +26,10 @@ Nextcloud's standard `info.xml` dependency schema does not provide a general app
 
 ## Install for development
 
-Copy or symlink this folder to your Nextcloud `apps` directory:
+Copy or symlink this folder to your Nextcloud `custom_apps` directory:
 
 ```bash
-ln -s /path/to/memories_power_tools /path/to/nextcloud/memories_power_tools
+ln -s /path/to/memories_power_tools /path/to/nextcloud/custom_apps/memories_power_tools
 ```
 
 Enable it:
@@ -51,8 +52,8 @@ Returns `meta`, `gear` (always for the whole scope) and `stats` (for the filtere
 
 ## Modules
 
-1. Gear Analytics – done (since 0.2.0)
-2. Photography Statistics – done (since 0.2.0)
+1. Gear Analytics – done (0.2.0)
+2. Photography Statistics – done (0.2.0)
 3. Metadata Health – planned
 4. GPS Manager (database-first; optional file writing only after format-specific validation and backup/rollback support)
 
