@@ -12,11 +12,18 @@ final class SettingsService {
     }
 
     public function get(string $uid): UserSettings {
+        $fields = $this->config->getUserValue($uid, self::APP, 'info_fields', implode(',', UserSettings::DEFAULT_INFO_FIELDS));
+
         return new UserSettings(
             mergeOlympusOm: $this->config->getUserValue($uid, self::APP, 'merge_olympus_om', '1') === '1',
             excludeSmartphones: $this->config->getUserValue($uid, self::APP, 'exclude_smartphones', '0') === '1',
             excludeActionCams: $this->config->getUserValue($uid, self::APP, 'exclude_action_cams', '0') === '1',
             lensAliases: $this->config->getUserValue($uid, self::APP, 'lens_aliases', ''),
+            lightboxInfo: $this->config->getUserValue($uid, self::APP, 'lightbox_info', 'below'),
+            infoFields: $fields === '' ? [] : explode(',', $fields),
+            openWith: $this->config->getUserValue($uid, self::APP, 'open_with', 'files'),
+            memoriesLink: $this->config->getUserValue($uid, self::APP, 'memories_link', UserSettings::DEFAULT_MEMORIES_LINK),
+            memoriesRoot: $this->config->getUserValue($uid, self::APP, 'memories_root', ''),
         );
     }
 
@@ -25,5 +32,10 @@ final class SettingsService {
         $this->config->setUserValue($uid, self::APP, 'exclude_smartphones', $s->excludeSmartphones ? '1' : '0');
         $this->config->setUserValue($uid, self::APP, 'exclude_action_cams', $s->excludeActionCams ? '1' : '0');
         $this->config->setUserValue($uid, self::APP, 'lens_aliases', $s->lensAliases);
+        $this->config->setUserValue($uid, self::APP, 'lightbox_info', $s->lightboxInfo);
+        $this->config->setUserValue($uid, self::APP, 'info_fields', implode(',', $s->infoFields));
+        $this->config->setUserValue($uid, self::APP, 'open_with', $s->openWith);
+        $this->config->setUserValue($uid, self::APP, 'memories_link', $s->memoriesLink);
+        $this->config->setUserValue($uid, self::APP, 'memories_root', $s->memoriesRoot);
     }
 }

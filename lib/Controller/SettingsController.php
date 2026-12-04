@@ -41,6 +41,11 @@ class SettingsController extends Controller {
         bool $excludeSmartphones = false,
         bool $excludeActionCams = false,
         string $lensAliases = '',
+        string $lightboxInfo = 'below',
+        array $infoFields = UserSettings::DEFAULT_INFO_FIELDS,
+        string $openWith = 'files',
+        string $memoriesLink = '',
+        string $memoriesRoot = '',
     ): JSONResponse {
         $user = $this->userSession->getUser();
         if ($user === null) {
@@ -51,6 +56,11 @@ class SettingsController extends Controller {
             excludeSmartphones: $excludeSmartphones,
             excludeActionCams: $excludeActionCams,
             lensAliases: mb_substr($lensAliases, 0, UserSettings::LENS_ALIASES_MAX),
+            lightboxInfo: $lightboxInfo,
+            infoFields: array_values(array_filter($infoFields, 'is_string')),
+            openWith: $openWith,
+            memoriesLink: $memoriesLink,
+            memoriesRoot: $memoriesRoot,
         );
         $this->settings->save($user->getUID(), $settings);
         return new JSONResponse($settings->toArray());

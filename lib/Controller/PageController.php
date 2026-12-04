@@ -33,6 +33,7 @@ class PageController extends Controller {
             'urlPhotos' => $this->urlGenerator->linkToRoute('memories_power_tools.photos.index'),
             'urlPreview' => $this->routeOrFallback('core.Preview.getPreviewByFileId', [], '/index.php/core/preview'),
             'urlFile' => $this->routeOrFallback('files.view.showFile', ['fileid' => '__ID__'], '/index.php/f/__ID__'),
+            'urlMemories' => rtrim($this->routeOrFallback('memories.page.main', [], '/index.php/apps/memories'), '/'),
             'urlSettings' => $this->urlGenerator->linkToRoute('memories_power_tools.settings.show'),
             'urlDiagnostics' => $this->urlGenerator->linkToRoute('memories_power_tools.settings.diagnostics'),
             'version' => $this->appManager->getAppVersion('memories_power_tools'),

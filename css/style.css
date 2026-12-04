@@ -166,3 +166,14 @@
 .mpt-lb-prev { left: 8px; top: 50%; transform: translateY(-50%); }
 .mpt-lb-next { right: 8px; top: 50%; transform: translateY(-50%); }
 .mpt-lb-close { right: 8px; top: 8px; height: 48px; }
+
+/* viewer: EXIF line + settings */
+.mpt-lb { flex-direction: column; }
+.mpt-lb-stage { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 96vw; }
+.mpt-lb-img { max-height: 76vh; }
+.mpt-lb-info { color: #fff; font-size: 14px; line-height: 1.4; text-align: center; max-width: 92vw; padding: 0 12px; text-shadow: 0 1px 2px rgba(0, 0, 0, .6); }
+.mpt-fields { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.mpt-setting-inline { align-items: center; }
+.mpt-setting-inline input { margin-top: 0; }
+.mpt-field-wide { width: 100%; max-width: 640px; }
+.mpt-input { width: 100%; margin: 0; font-family: var(--font-monospace, monospace); font-size: 13px; }

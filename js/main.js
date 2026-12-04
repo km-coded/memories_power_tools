@@ -40,6 +40,7 @@
         var urlPhotos = root.dataset.urlPhotos;
         var urlPreview = root.dataset.urlPreview;
         var urlFile = root.dataset.urlFile;
+        var memoriesBase = (root.dataset.urlMemories || '').replace(/\/+$/, '');
 
         var state = {
             tab: 'overview',
@@ -96,12 +97,21 @@
                     excludeSmartphones: !!d.excludeSmartphones,
                     excludeActionCams: !!d.excludeActionCams,
                     lensAliases: d.lensAliases || '',
+                    lightboxInfo: d.lightboxInfo || 'below',
+                    infoFields: d.infoFields || [],
+                    openWith: d.openWith || 'files',
+                    memoriesLink: d.memoriesLink || '',
+                    memoriesRoot: d.memoriesRoot || '',
                 }),
             }).then(function (st) {
+                var before = state.settings || {};
+                if (before.mergeOlympusOm !== st.mergeOlympusOm || before.excludeSmartphones !== st.excludeSmartphones
+                    || before.excludeActionCams !== st.excludeActionCams || before.lensAliases !== st.lensAliases) {
+                    state.photos.key = null;
+                }
                 state.settings = st;
                 state.draft = Object.assign({}, st);
                 state.saved = true;
-                state.photos.key = null;
                 // make/model keys may have changed (Olympus merge), so drop equipment filters
                 var f = state.filters;
                 f.make = ''; f.model = ''; f.lens = '';
@@ -595,13 +605,51 @@
             state.lb = null;
         }
 
+        function fill(tpl, map) {
+            return Object.keys(map).reduce(function (acc, k) { return acc.split('{' + k + '}').join(map[k]); }, tpl);
+        }
+
+        /** Where "Open" leads, depending on the Settings (Files or Memories). */
+        function openTarget(it) {
+            var st = state.settings || {};
+            if (st.openWith === 'memories') {
+                // Memories addresses folders relative to its root folder, so {folder}/{path} use the relative path
+                var full = String(it.path || '').split('/');
+                var rel = String(it.rel !== undefined ? it.rel : it.path || '').split('/');
+                var enc = function (a) { return a.map(encodeURIComponent).join('/'); };
+                var tpl = st.memoriesLink || '{memories}/folders/{folder}#v={id}';
+                var folder = enc(rel.slice(0, -1));
+                if (folder === '') { tpl = tpl.split('/{folder}').join(''); }   // photo sits directly in the root
+                var url = fill(tpl, {
+                    memories: memoriesBase,
+                    folder: folder,
+                    path: enc(rel),
+                    fullfolder: enc(full.slice(0, -1)),
+                    fullpath: enc(full),
+                    id: encodeURIComponent(it.id),
+                });
+                if (/^(\/|https?:\/\/)/.test(url)) { return { url: url, label: 'Open in Memories' }; }
+            }
+            return { url: fileUrl(it.id), label: 'Open in Files' };
+        }
+
+        /** One line of EXIF for the enlarged photo, fields chosen in Settings. */
+        function infoLine(it) {
+            var fields = (state.settings && state.settings.infoFields) || ['camera', 'lens', 'focal', 'aperture', 'shutter', 'iso'];
+            var ex = it.exif || {};
+            return fields.map(function (f) { return ex[f]; }).filter(Boolean).join('  ·  ');
+        }
+
         function openLightbox(start) {
             closeLightbox();
             var ph = state.photos;
             var idx = start;
+            var pos = (state.settings && state.settings.lightboxInfo) || 'below';
             var img = h('img', { class: 'mpt-lb-img', alt: '' });
+            var info = h('div', { class: 'mpt-lb-info' });
             var cap = h('div', { class: 'mpt-lb-cap' });
-            var open = h('a', { class: 'mpt-btn', target: '_blank', rel: 'noopener', text: 'Open in Files' });
+            var open = h('a', { class: 'mpt-btn', target: '_blank', rel: 'noopener' });
+            var stage = h('div', { class: 'mpt-lb-stage' }, pos === 'above' ? [info, img] : [img, info]);
 
             function show(i) {
                 if (i < 0 || i >= ph.items.length) { return; }
@@ -609,8 +657,13 @@
                 var it = ph.items[i];
                 img.setAttribute('src', previewUrl(it.id, 1600));
                 img.setAttribute('alt', it.name);
+                var line = pos === 'off' ? '' : infoLine(it);
+                info.textContent = line;
+                info.style.display = line ? '' : 'none';
                 cap.textContent = it.name + (it.taken ? ' · ' + it.taken : '') + ' · ' + (i + 1) + ' / ' + fmtInt(ph.total === null ? ph.items.length : ph.total);
-                open.setAttribute('href', fileUrl(it.id));
+                var target = openTarget(it);
+                open.textContent = target.label;
+                open.setAttribute('href', target.url);
                 if (i >= ph.items.length - 4) { loadPhotos(false); }
             }
             function onKey(e) {
@@ -626,7 +679,7 @@
                 h('button', { class: 'mpt-lb-btn mpt-lb-close', type: 'button', 'aria-label': 'Close', text: '×', onclick: closeLightbox }),
                 h('button', { class: 'mpt-lb-btn mpt-lb-prev', type: 'button', 'aria-label': 'Previous', text: '‹', onclick: function () { show(idx - 1); } }),
                 h('button', { class: 'mpt-lb-btn mpt-lb-next', type: 'button', 'aria-label': 'Next', text: '›', onclick: function () { show(idx + 1); } }),
-                img,
+                stage,
                 h('div', { class: 'mpt-lb-bar' }, [cap, open]),
             ]);
             state.lb = { el: el, onKey: onKey };
@@ -717,6 +770,60 @@
             })));
         }
 
+        function draftSelect(label, key, options) {
+            var sel = h('select', { 'aria-label': label, onchange: function (e) { state.draft[key] = e.target.value; state.saved = false; } },
+                options.map(function (o) {
+                    var opt = h('option', { value: o[0], text: o[1] });
+                    if (o[0] === state.draft[key]) { opt.selected = true; }
+                    return opt;
+                }));
+            return h('label', { class: 'mpt-field' }, [h('span', { text: label }), sel]);
+        }
+
+        function fieldCheckbox(label, field) {
+            var input = h('input', {
+                type: 'checkbox', id: 'mpt-info-' + field,
+                onchange: function (e) {
+                    var list = (state.draft.infoFields || []).filter(function (x) { return x !== field; });
+                    if (e.target.checked) { list.push(field); }
+                    state.draft.infoFields = list;
+                    state.saved = false;
+                },
+            });
+            input.checked = (state.draft.infoFields || []).indexOf(field) !== -1;
+            return h('label', { class: 'mpt-setting mpt-setting-inline', for: 'mpt-info-' + field }, [input, h('span', { text: label })]);
+        }
+
+        function viewerCard() {
+            var link = h('input', {
+                type: 'text', class: 'mpt-input', spellcheck: 'false',
+                oninput: function (e) { state.draft.memoriesLink = e.target.value; state.saved = false; },
+            });
+            link.value = state.draft.memoriesLink || '';
+            var root = h('input', {
+                type: 'text', class: 'mpt-input', spellcheck: 'false', placeholder: 'auto-detect',
+                oninput: function (e) { state.draft.memoriesRoot = e.target.value; state.saved = false; },
+            });
+            root.value = state.draft.memoriesRoot || '';
+            var detected = state.data && state.data.meta.scope.mode === 'timeline' && state.data.meta.scope.paths.length
+                ? ' Currently detected from Memories: ' + state.data.meta.scope.paths.join(', ') + '.' : '';
+            return card('Photo viewer', 'enlarged photo in the Photos tab', h('div', { class: 'mpt-stack' }, [
+                h('div', { class: 'mpt-filters' }, [
+                    draftSelect('EXIF line', 'lightboxInfo', [['below', 'Below the photo'], ['above', 'Above the photo'], ['off', 'Off']]),
+                    draftSelect('Open photos in', 'openWith', [['files', 'Files'], ['memories', 'Memories']]),
+                ]),
+                h('div', { class: 'mpt-fields' }, [
+                    fieldCheckbox('Camera', 'camera'), fieldCheckbox('Lens', 'lens'), fieldCheckbox('Focal length', 'focal'),
+                    fieldCheckbox('Aperture', 'aperture'), fieldCheckbox('Shutter speed', 'shutter'), fieldCheckbox('ISO', 'iso'),
+                    fieldCheckbox('Date taken', 'date'),
+                ]),
+                h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories root folder' }), root]),
+                h('p', { class: 'mpt-meta', text: 'Memories shows folders relative to its root folder (e.g. BILDER), so this part is cut from the path. Leave empty to use the root set in Memories; enter it here if the detection is wrong.' + detected }),
+                h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories link template' }), link]),
+                h('p', { class: 'mpt-meta', text: 'Used for "Open in Memories". Placeholders: {memories} = Memories app URL, {id} = file id, {folder} / {path} = folder / path of the photo relative to the Memories root, {fullfolder} / {fullpath} = including the root folder. If Memories only opens the folder and not the photo, adjust this template.' }),
+            ]));
+        }
+
         function renderSettings() {
             if (state.settingsError && !state.draft) {
                 return h('div', { class: 'mpt-notice mpt-notice-error' }, [h('strong', { text: 'Could not load settings' }), h('p', { text: state.settingsError })]);
@@ -745,6 +852,7 @@
                         return ta;
                     })(),
                 ])),
+                viewerCard(),
                 h('div', { class: 'mpt-actions' }, [
                     h('button', { class: 'mpt-btn mpt-btn-primary', type: 'button', text: state.savingSettings ? 'Saving…' : 'Save settings', onclick: saveSettings }),
                     state.saved ? h('span', { class: 'mpt-saved', text: 'Saved. Analytics were refreshed.' }) : null,

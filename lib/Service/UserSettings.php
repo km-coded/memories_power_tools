@@ -4,22 +4,59 @@ declare(strict_types=1);
 namespace OCA\MemoriesPowerTools\Service;
 
 /**
- * Per-user options. Immutable; the lens alias table is parsed once.
+ * Per-user options. Immutable; all free-form values are sanitised in the constructor.
  */
 final class UserSettings {
     public const LENS_ALIASES_MAX = 20000;
     public const MERGED_OLYMPUS = 'Olympus / OM System';
 
+    /** fields of the EXIF line in the photo viewer, in display order */
+    public const INFO_FIELDS = ['camera', 'lens', 'focal', 'aperture', 'shutter', 'iso', 'date'];
+    public const DEFAULT_INFO_FIELDS = ['camera', 'lens', 'focal', 'aperture', 'shutter', 'iso'];
+    public const DEFAULT_MEMORIES_LINK = '{memories}/folders/{folder}#v={id}';
+
     /** @var array<string,string> normalised raw value => display name */
     private array $aliasMap;
 
+    public readonly string $lightboxInfo;
+    /** @var list<string> */
+    public readonly array $infoFields;
+    public readonly string $openWith;
+    public readonly string $memoriesLink;
+    public readonly string $memoriesRoot;
+
+    /**
+     * @param list<string> $infoFields
+     */
     public function __construct(
         public readonly bool $mergeOlympusOm = true,
         public readonly bool $excludeSmartphones = false,
         public readonly bool $excludeActionCams = false,
         public readonly string $lensAliases = '',
+        string $lightboxInfo = 'below',
+        array $infoFields = self::DEFAULT_INFO_FIELDS,
+        string $openWith = 'files',
+        string $memoriesLink = self::DEFAULT_MEMORIES_LINK,
+        string $memoriesRoot = '',
     ) {
         $this->aliasMap = self::parseAliases($lensAliases);
+
+        $this->lightboxInfo = in_array($lightboxInfo, ['off', 'below', 'above'], true) ? $lightboxInfo : 'below';
+        $this->infoFields = array_values(array_filter(
+            self::INFO_FIELDS,
+            static fn (string $f): bool => in_array($f, $infoFields, true),
+        ));
+        $this->openWith = $openWith === 'memories' ? 'memories' : 'files';
+
+        // the link ends up in an href: only same-site paths, the {memories} placeholder or http(s) are allowed
+        $link = trim($memoriesLink);
+        $this->memoriesLink = ($link !== '' && mb_strlen($link) <= 300 && preg_match('~^(\{memories\}|/|https?://)~', $link) === 1)
+            ? $link
+            : self::DEFAULT_MEMORIES_LINK;
+
+        // optional override of the Memories root folder (relative to the user's files, no ".." segments)
+        $root = trim(trim($memoriesRoot), '/');
+        $this->memoriesRoot = ($root !== '' && mb_strlen($root) <= 200 && !preg_match('~(^|/)\.\.(/|$)~', $root)) ? $root : '';
     }
 
     /** Display name for a raw lens value (name or lens code) or null. */
@@ -27,14 +64,29 @@ final class UserSettings {
         return $this->aliasMap[self::aliasKey($raw)] ?? null;
     }
 
-    /** @return array<string,mixed> */
-    public function toArray(): array {
+    /**
+     * Only the options that change which photos / values are analysed (used for cache keys).
+     *
+     * @return array<string,mixed>
+     */
+    public function analysisArray(): array {
         return [
             'mergeOlympusOm' => $this->mergeOlympusOm,
             'excludeSmartphones' => $this->excludeSmartphones,
             'excludeActionCams' => $this->excludeActionCams,
             'lensAliases' => $this->lensAliases,
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    public function toArray(): array {
+        return $this->analysisArray() + [
             'lensAliasCount' => count($this->aliasMap),
+            'lightboxInfo' => $this->lightboxInfo,
+            'infoFields' => $this->infoFields,
+            'openWith' => $this->openWith,
+            'memoriesLink' => $this->memoriesLink,
+            'memoriesRoot' => $this->memoriesRoot,
         ];
     }
 

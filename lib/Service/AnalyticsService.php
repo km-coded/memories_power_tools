@@ -33,7 +33,7 @@ final class AnalyticsService {
      */
     public function analyze(string $uid, array $filters, string $scopeMode, bool $refresh): array {
         $settings = $this->settingsService->get($uid);
-        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filters, $scopeMode, $settings->toArray()]));
+        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filters, $scopeMode, $settings->analysisArray()]));
         if (!$refresh) {
             $hit = $this->cache->get($key);
             if (is_string($hit)) {

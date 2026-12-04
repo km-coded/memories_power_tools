@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.1 - Unreleased
+
+- Fix "Open in Memories": the Memories root folder (e.g. BILDER) is no longer part of the link, because Memories addresses folders relative to its root. `{folder}` / `{path}` are relative to the root now; `{fullfolder}` / `{fullpath}` keep the old behaviour. Photos directly in the root open `.../folders#v=ID`.
+- New setting "Memories root folder" to override the auto-detected root; the detected value is shown next to it.
+
+## 0.5.0 - Unreleased
+
+- Photo viewer shows an EXIF line above or below the enlarged photo (Settings -> Photo viewer): camera, lens, focal length (with 35mm equivalent), aperture, shutter speed, ISO, date taken; each field can be switched off, or the whole line.
+- "Open" in the viewer goes to Files or to Memories (setting). The Memories link is a template (`{memories}/folders/{folder}#v={id}`) that can be edited if the deep link format differs on your install. Only same-site paths or http(s) links are accepted.
+- `GET /api/photos` items carry ready-to-show `exif` strings (one extra query per page).
+- Cache keys only depend on analysis-relevant settings, so changing viewer options does not recompute statistics.
+
 ## 0.4.0 - Unreleased
 
 - New "Photos" tab: thumbnail grid of the photos behind the current filters (make / model / lens / year / scope), newest or oldest first, loads more while scrolling, lightbox with previous/next (arrow keys) and "Open in Files".

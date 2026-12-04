@@ -3,7 +3,7 @@
 A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/memories) with advanced photography analytics and metadata tools.
 
 **App ID:** `memories_power_tools`  
-**Current version:** `0.4.0` (Equipment & Statistics)  
+**Current version:** `0.5.1` (Equipment & Statistics)  
 **License:** AGPL-3.0-or-later
 
 ## Current state
@@ -12,7 +12,7 @@ A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/m
 - **Equipment** – every camera body and lens found in the EXIF data: shot count, share, first/last use, used focal range, widest aperture used, median ISO, per-year usage and which lens was used on which body (and vice versa).
 - **Statistics** – focal length (actual and 35mm-equivalent), most used focal lengths, aperture, ISO and shutter speed in 1/3-stop buckets, light conditions (EV at ISO 100), time of day, weekday, month and year.
 - Cascading filters Make -> Model -> Lens (options derived from what actually occurs together in your photos), plus year, scope switch (Memories timeline folders / all files), manual refresh. Results are cached per user for 5 minutes.
-- **Photos** – thumbnail grid for the current filters, drill-down from every chart bar, lightbox.
+- **Photos** – thumbnail grid for the current filters, drill-down from every chart bar, lightbox with an optional EXIF line; open in Files or Memories (setting).
 - Settings (per user): Olympus/OM System merge, hide smartphones / action cams, lens name rules; lens diagnostics.
 - Read-only. No metadata is written, no Memories tables are modified.
 
@@ -66,6 +66,10 @@ Returns `meta`, `gear` (always for the whole scope) and `stats` (for the filtere
 - File metadata writes must be opt-in, format-tested, backed up, validated after writing and logged.
 - No AI features and no image editing.
 - The future Memories extension discovery protocol is not assumed to exist yet. Integration will be added once the upstream proposal is agreed.
+
+## Development status
+
+Not yet a production-ready release. The PHP was not executed against a live Nextcloud while writing 0.2.0 – test on the target Nextcloud 34+ instance first, and watch `nextcloud.log` for `memories_power_tools`.
 
 ## Known limits
 

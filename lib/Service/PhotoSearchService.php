@@ -36,7 +36,7 @@ final class PhotoSearchService {
         $settings = $this->settingsService->get($uid);
         $scope = $this->repository->resolveScope($uid, $scopeMode);
 
-        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filter->toArray(), $scopeMode, $settings->toArray()]));
+        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filter->toArray(), $scopeMode, $settings->analysisArray()]));
         $ids = null;
         $ts = [];
         $cached = false;
@@ -71,6 +71,8 @@ final class PhotoSearchService {
         $sliceIds = array_slice($ids, $offset, $limit);
         $sliceTs = array_slice($ts, $offset, $limit);
         $info = $this->describe($sliceIds, $scope['storage']);
+        $exif = $this->exifFor($sliceIds, $settings, $scope['storage']);
+        $roots = $settings->memoriesRoot !== '' ? [$settings->memoriesRoot] : $this->repository->timelineRoots($uid);
 
         $items = [];
         foreach ($sliceIds as $i => $id) {
@@ -81,7 +83,9 @@ final class PhotoSearchService {
                 'id' => $id,
                 'name' => $info[$id]['name'],
                 'path' => $info[$id]['path'],
+                'rel' => $this->relativeTo($info[$id]['path'], $roots),
                 'taken' => $sliceTs[$i] > 0 ? gmdate('Y-m-d H:i', $sliceTs[$i]) : null,
+                'exif' => $exif[$id] ?? [],
             ];
         }
 
@@ -92,7 +96,11 @@ final class PhotoSearchService {
             'next_offset' => $next,
             'done' => $next >= $total,
             'items' => $items,
-            'meta' => ['cached' => $cached, 'duration_ms' => (int)round((microtime(true) - $t0) * 1000)],
+            'meta' => [
+                'cached' => $cached,
+                'duration_ms' => (int)round((microtime(true) - $t0) * 1000),
+                'memories_roots' => $roots,
+            ],
         ];
     }
 
@@ -128,6 +136,87 @@ final class PhotoSearchService {
             array_multisort($ts, SORT_DESC, SORT_NUMERIC, $ids, SORT_DESC, SORT_NUMERIC);
         }
         return [$ids, $ts];
+    }
+
+    /**
+     * Path relative to the Memories root folder (Memories addresses folders relative to it).
+     * The longest matching root wins; photos outside every root keep their full path.
+     *
+     * @param list<string> $roots
+     */
+    private function relativeTo(string $path, array $roots): string {
+        $best = null;
+        foreach ($roots as $root) {
+            if (str_starts_with($path, $root . '/') && ($best === null || strlen($root) > strlen($best))) {
+                $best = $root;
+            }
+        }
+        return $best === null ? $path : substr($path, strlen($best) + 1);
+    }
+
+    /**
+     * Ready-to-show EXIF strings for one page of ids (camera, lens, focal, aperture, shutter, iso, date).
+     *
+     * @param list<int> $ids
+     * @return array<int,array<string,string>>
+     */
+    private function exifFor(array $ids, UserSettings $settings, int $storage): array {
+        if ($ids === []) {
+            return [];
+        }
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('m.fileid', 'm.datetaken', 'm.epoch', 'm.exif')
+            ->from('memories', 'm')
+            ->innerJoin('m', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'm.fileid'))
+            ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
+            ->andWhere($qb->expr()->in('m.fileid', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+
+        $out = [];
+        $result = $qb->executeQuery();
+        while (($row = $result->fetch()) !== false) {
+            $exif = $row['exif'];
+            if (is_string($exif)) {
+                $exif = json_decode($exif, true);
+            }
+            if (!is_array($exif) || $exif === []) {
+                continue;
+            }
+            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
+            $out[(int)$row['fileid']] = $this->display($shot);
+        }
+        $result->closeCursor();
+        return $out;
+    }
+
+    /** @return array<string,string> only the fields that are known for this photo */
+    private function display(Shot $s): array {
+        $mm = static fn (float $v): string => rtrim(rtrim(number_format($v, 1, '.', ''), '0'), '.') . ' mm';
+
+        $focal = null;
+        if ($s->focal !== null) {
+            $focal = $mm($s->focal);
+            if ($s->focal35 !== null && abs($s->focal35 - $s->focal) >= 0.5) {
+                $focal .= ' (' . $mm($s->focal35) . ' eq.)';
+            }
+        }
+
+        $shutter = null;
+        if ($s->shutter !== null) {
+            $shutter = $s->shutter >= 0.4
+                ? rtrim(rtrim(number_format($s->shutter, 1, '.', ''), '0'), '.') . ' s'
+                : '1/' . (int)round(1 / $s->shutter) . ' s';
+        }
+
+        $fields = [
+            'camera' => $s->body,
+            'lens' => $s->lens,
+            'focal' => $focal,
+            'aperture' => $s->aperture !== null ? Scales::apertureLabel($s->aperture) : null,
+            'shutter' => $shutter,
+            'iso' => $s->iso !== null ? 'ISO ' . $s->iso : null,
+            'date' => $s->timestamp !== null ? gmdate('Y-m-d H:i', $s->timestamp) : null,
+        ];
+        return array_filter($fields, static fn (?string $v): bool => $v !== null && $v !== '');
     }
 
     /**

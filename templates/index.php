@@ -10,6 +10,7 @@
                  data-url-photos="<?php p($_['urlPhotos']); ?>"
                  data-url-preview="<?php p($_['urlPreview']); ?>"
                  data-url-file="<?php p($_['urlFile']); ?>"
+                 data-url-memories="<?php p($_['urlMemories']); ?>"
                  data-url-settings="<?php p($_['urlSettings']); ?>"
                  data-url-diagnostics="<?php p($_['urlDiagnostics']); ?>"
                  data-version="<?php p($_['version']); ?>">

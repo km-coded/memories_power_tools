@@ -37,23 +37,30 @@ final class MemoriesExifRepository {
             throw new \RuntimeException('Cannot resolve the numeric storage id of the user folder.');
         }
 
-        $paths = [];
-        if ($mode !== 'all') {
-            $raw = (string)$this->config->getUserValue($uid, 'memories', 'timelinePath', 'Photos');
-            foreach (explode(';', $raw) as $p) {
-                $p = trim(trim($p), '/');
-                if ($p !== '') {
-                    $paths[$p] = true;
-                }
-            }
-            $paths = array_keys($paths);
-        }
+        $paths = $mode !== 'all' ? $this->timelineRoots($uid) : [];
 
         return [
             'mode' => ($mode === 'all' || $paths === []) ? 'all' : 'timeline',
             'storage' => (int)$storage,
             'paths' => array_map('strval', $paths),
         ];
+    }
+
+    /**
+     * The user's Memories root folder(s) (setting `timelinePath`, ';' separated, no leading slash).
+     *
+     * @return list<string>
+     */
+    public function timelineRoots(string $uid): array {
+        $roots = [];
+        $raw = (string)$this->config->getUserValue($uid, 'memories', 'timelinePath', 'Photos');
+        foreach (explode(';', $raw) as $p) {
+            $p = trim(trim($p), '/');
+            if ($p !== '') {
+                $roots[$p] = true;
+            }
+        }
+        return array_map('strval', array_keys($roots));
     }
 
     /**
