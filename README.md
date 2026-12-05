@@ -68,10 +68,6 @@ Returns `meta`, `gear` (always for the whole scope) and `stats` (for the filtere
 - No AI features and no image editing.
 - The future Memories extension discovery protocol is not assumed to exist yet. Integration will be added once the upstream proposal is agreed.
 
-## Development status
-
-Not yet a production-ready release. The PHP was not executed against a live Nextcloud while writing 0.2.0 – test on the target Nextcloud 34+ instance first, and watch `nextcloud.log` for `memories_power_tools`.
-
 ## Known limits
 
 - Only the user's own storage is analysed (no files shared from other users, no external storage mounts outside the home storage).
