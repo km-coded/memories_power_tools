@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 - Unreleased
+
+- RAW + JPEG pairing (Settings -> RAW & JPEG): a RAW and a JPEG in the same folder with the same file name count and show as one shot. Modes: separate files / one item (JPEG) / one item (RAW) / one item (JPEG & RAW, JPEG shown + "Open RAW" link). Applies to statistics, equipment lists and the photo list; RAW files without a JPEG stay as they are. Thumbnails in RAW mode come from the JPEG because RAW previews are often unavailable.
+- "Use edited exports instead of the camera JPEG": a JPEG in the same folder or any sub-folder named like the RAW (IMG_1-Edit.jpg, export/IMG_1.jpg) replaces the camera JPEG; with several, the newest wins.
+- Badge on tiles (JPG+RAW / RAW); photo list items carry `preview_id`, `raw_id`, `badge`, `folder_id`.
+- Memories link template: new placeholders `{folderid}` (file id of the containing folder) and `{name}`.
+
 ## 0.5.1 - Unreleased
 
 - Fix "Open in Memories": the Memories root folder (e.g. BILDER) is no longer part of the link, because Memories addresses folders relative to its root. `{folder}` / `{path}` are relative to the root now; `{fullfolder}` / `{fullpath}` keep the old behaviour. Photos directly in the root open `.../folders#v=ID`.

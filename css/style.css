@@ -177,3 +177,6 @@
 .mpt-setting-inline input { margin-top: 0; }
 .mpt-field-wide { width: 100%; max-width: 640px; }
 .mpt-input { width: 100%; margin: 0; font-family: var(--font-monospace, monospace); font-size: 13px; }
+
+/* RAW / JPEG badge */
+.mpt-tile-badge { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; letter-spacing: .3px; color: #fff; background: rgba(0, 0, 0, .6); }

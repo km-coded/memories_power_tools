@@ -102,11 +102,14 @@
                     openWith: d.openWith || 'files',
                     memoriesLink: d.memoriesLink || '',
                     memoriesRoot: d.memoriesRoot || '',
+                    rawMode: d.rawMode || 'separate',
+                    editedMode: d.editedMode || 'off',
                 }),
             }).then(function (st) {
                 var before = state.settings || {};
                 if (before.mergeOlympusOm !== st.mergeOlympusOm || before.excludeSmartphones !== st.excludeSmartphones
-                    || before.excludeActionCams !== st.excludeActionCams || before.lensAliases !== st.lensAliases) {
+                    || before.excludeActionCams !== st.excludeActionCams || before.lensAliases !== st.lensAliases
+                    || before.rawMode !== st.rawMode || before.editedMode !== st.editedMode) {
                     state.photos.key = null;
                 }
                 state.settings = st;
@@ -593,7 +596,8 @@
                 title: it.name + (it.taken ? ' · ' + it.taken : ''),
                 onclick: function () { openLightbox(index); },
             }, [
-                h('img', { src: previewUrl(it.id, 256), alt: it.name, loading: 'lazy', decoding: 'async' }),
+                h('img', { src: previewUrl(it.preview_id || it.id, 256), alt: it.name, loading: 'lazy', decoding: 'async' }),
+                it.badge ? h('span', { class: 'mpt-tile-badge', text: it.badge }) : null,
                 it.taken ? h('span', { class: 'mpt-tile-date', text: it.taken.slice(0, 10) }) : null,
             ]);
         }
@@ -626,6 +630,8 @@
                     path: enc(rel),
                     fullfolder: enc(full.slice(0, -1)),
                     fullpath: enc(full),
+                    folderid: encodeURIComponent(it.folder_id !== undefined ? it.folder_id : ''),
+                    name: encodeURIComponent(full[full.length - 1] || ''),
                     id: encodeURIComponent(it.id),
                 });
                 if (/^(\/|https?:\/\/)/.test(url)) { return { url: url, label: 'Open in Memories' }; }
@@ -649,13 +655,14 @@
             var info = h('div', { class: 'mpt-lb-info' });
             var cap = h('div', { class: 'mpt-lb-cap' });
             var open = h('a', { class: 'mpt-btn', target: '_blank', rel: 'noopener' });
+            var openRaw = h('a', { class: 'mpt-btn', target: '_blank', rel: 'noopener', text: 'Open RAW in Files' });
             var stage = h('div', { class: 'mpt-lb-stage' }, pos === 'above' ? [info, img] : [img, info]);
 
             function show(i) {
                 if (i < 0 || i >= ph.items.length) { return; }
                 idx = i;
                 var it = ph.items[i];
-                img.setAttribute('src', previewUrl(it.id, 1600));
+                img.setAttribute('src', previewUrl(it.preview_id || it.id, 1600));
                 img.setAttribute('alt', it.name);
                 var line = pos === 'off' ? '' : infoLine(it);
                 info.textContent = line;
@@ -664,6 +671,9 @@
                 var target = openTarget(it);
                 open.textContent = target.label;
                 open.setAttribute('href', target.url);
+                open.setAttribute('title', target.url);
+                if (it.raw_id) { openRaw.style.display = ''; openRaw.setAttribute('href', fileUrl(it.raw_id)); }
+                else { openRaw.style.display = 'none'; }
                 if (i >= ph.items.length - 4) { loadPhotos(false); }
             }
             function onKey(e) {
@@ -680,7 +690,7 @@
                 h('button', { class: 'mpt-lb-btn mpt-lb-prev', type: 'button', 'aria-label': 'Previous', text: '‹', onclick: function () { show(idx - 1); } }),
                 h('button', { class: 'mpt-lb-btn mpt-lb-next', type: 'button', 'aria-label': 'Next', text: '›', onclick: function () { show(idx + 1); } }),
                 stage,
-                h('div', { class: 'mpt-lb-bar' }, [cap, open]),
+                h('div', { class: 'mpt-lb-bar' }, [cap, open, openRaw]),
             ]);
             state.lb = { el: el, onKey: onKey };
             document.addEventListener('keydown', onKey);
@@ -820,7 +830,35 @@
                 h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories root folder' }), root]),
                 h('p', { class: 'mpt-meta', text: 'Memories shows folders relative to its root folder (e.g. BILDER), so this part is cut from the path. Leave empty to use the root set in Memories; enter it here if the detection is wrong.' + detected }),
                 h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories link template' }), link]),
-                h('p', { class: 'mpt-meta', text: 'Used for "Open in Memories". Placeholders: {memories} = Memories app URL, {id} = file id, {folder} / {path} = folder / path of the photo relative to the Memories root, {fullfolder} / {fullpath} = including the root folder. If Memories only opens the folder and not the photo, adjust this template.' }),
+                h('p', { class: 'mpt-meta', text: 'Used for "Open in Memories". Placeholders: {memories} = Memories app URL, {id} = file id, {folder} / {path} = folder / path of the photo relative to the Memories root, {fullfolder} / {fullpath} = including the root folder, {folderid} = file id of the containing folder, {name} = file name. If Memories only opens the folder and not the photo, adjust this template.' }),
+            ]));
+        }
+
+        function rawCard() {
+            var edited = h('input', {
+                type: 'checkbox', id: 'mpt-editedMode',
+                onchange: function (e) { state.draft.editedMode = e.target.checked ? 'prefer' : 'off'; state.saved = false; },
+            });
+            edited.checked = state.draft.editedMode === 'prefer';
+            var grouped = state.data && state.data.meta.grouped_files
+                ? ' Currently ' + fmtInt(state.data.meta.grouped_files) + ' files are represented by a partner file.' : '';
+            return card('RAW & JPEG', 'count and show a shot once', h('div', { class: 'mpt-stack' }, [
+                h('div', { class: 'mpt-filters' }, [
+                    draftSelect('RAW + JPEG of the same shot', 'rawMode', [
+                        ['separate', 'Show as separate files'],
+                        ['jpg', 'One item – JPEG'],
+                        ['raw', 'One item – RAW'],
+                        ['pair', 'One item – JPEG & RAW'],
+                    ]),
+                ]),
+                h('label', { class: 'mpt-setting', for: 'mpt-editedMode' }, [
+                    edited,
+                    h('span', {}, [
+                        h('strong', { text: 'Use edited exports instead of the camera JPEG' }),
+                        h('small', { text: 'A JPEG in the same folder or any sub-folder whose name equals the RAW name or starts with it (IMG_1-Edit.jpg, export/IMG_1.jpg) replaces the camera JPEG. If there are several, the newest is used.' }),
+                    ]),
+                ]),
+                h('p', { class: 'mpt-meta', text: 'A RAW and a JPEG belong together when they are in the same folder and have the same file name (IMG_1.ORF + IMG_1.JPG). Statistics and the photo list then count the pair once; RAW files without a JPEG stay as they are. "JPEG & RAW" shows the JPEG and adds a RAW link in the viewer; with "RAW" the thumbnail still comes from the JPEG.' + grouped }),
             ]));
         }
 
@@ -852,6 +890,7 @@
                         return ta;
                     })(),
                 ])),
+                rawCard(),
                 viewerCard(),
                 h('div', { class: 'mpt-actions' }, [
                     h('button', { class: 'mpt-btn mpt-btn-primary', type: 'button', text: state.savingSettings ? 'Saving…' : 'Save settings', onclick: saveSettings }),

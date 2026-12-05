@@ -14,7 +14,7 @@ use OCP\ICacheFactory;
 final class AnalyticsService {
     public const UNKNOWN = '__unknown__';
     private const CACHE_TTL = 300;
-    private const CACHE_VERSION = 'v3';
+    private const CACHE_VERSION = 'v4';
 
     private ICache $cache;
 
@@ -22,6 +22,7 @@ final class AnalyticsService {
         private MemoriesExifRepository $repository,
         private ExifNormalizer $normalizer,
         private SettingsService $settingsService,
+        private FileGroupingService $grouping,
         ICacheFactory $cacheFactory,
     ) {
         $this->cache = $cacheFactory->createLocal('memories_power_tools');
@@ -47,6 +48,7 @@ final class AnalyticsService {
 
         $t0 = microtime(true);
         $scope = $this->repository->resolveScope($uid, $scopeMode);
+        $groups = $this->grouping->build($scope, $settings);
         $gear = new GearAccumulator();
         $stats = new StatsAccumulator();
         $analyzed = 0;
@@ -55,6 +57,9 @@ final class AnalyticsService {
         $excluded = [DeviceClassifier::SMARTPHONE => 0, DeviceClassifier::ACTION => 0];
 
         foreach ($this->repository->iterate($scope) as $row) {
+            if ($groups->isHidden((int)$row['fileid'])) {
+                continue; // represented by its RAW/JPEG partner
+            }
             $exif = $row['exif'];
             if (is_string($exif)) {
                 $exif = json_decode($exif, true);
@@ -87,6 +92,7 @@ final class AnalyticsService {
                 'skipped_no_exif' => $skipped,
                 'devices' => $devices,
                 'excluded' => $excluded,
+                'grouped_files' => $groups->hiddenCount(),
                 'settings' => $settings->toArray(),
                 'scope' => ['mode' => $scope['mode'], 'paths' => $scope['paths']],
                 'filters' => $filters,

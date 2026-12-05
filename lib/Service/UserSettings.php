@@ -24,6 +24,8 @@ final class UserSettings {
     public readonly string $openWith;
     public readonly string $memoriesLink;
     public readonly string $memoriesRoot;
+    public readonly string $rawMode;
+    public readonly string $editedMode;
 
     /**
      * @param list<string> $infoFields
@@ -38,6 +40,8 @@ final class UserSettings {
         string $openWith = 'files',
         string $memoriesLink = self::DEFAULT_MEMORIES_LINK,
         string $memoriesRoot = '',
+        string $rawMode = 'separate',
+        string $editedMode = 'off',
     ) {
         $this->aliasMap = self::parseAliases($lensAliases);
 
@@ -53,6 +57,9 @@ final class UserSettings {
         $this->memoriesLink = ($link !== '' && mb_strlen($link) <= 300 && preg_match('~^(\{memories\}|/|https?://)~', $link) === 1)
             ? $link
             : self::DEFAULT_MEMORIES_LINK;
+
+        $this->rawMode = in_array($rawMode, ['separate', 'jpg', 'raw', 'pair'], true) ? $rawMode : 'separate';
+        $this->editedMode = $editedMode === 'prefer' ? 'prefer' : 'off';
 
         // optional override of the Memories root folder (relative to the user's files, no ".." segments)
         $root = trim(trim($memoriesRoot), '/');
@@ -75,6 +82,8 @@ final class UserSettings {
             'excludeSmartphones' => $this->excludeSmartphones,
             'excludeActionCams' => $this->excludeActionCams,
             'lensAliases' => $this->lensAliases,
+            'rawMode' => $this->rawMode,
+            'editedMode' => $this->editedMode,
         ];
     }
 

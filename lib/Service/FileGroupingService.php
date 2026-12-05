@@ -1,0 +1,162 @@
+<?php
+declare(strict_types=1);
+
+namespace OCA\MemoriesPowerTools\Service;
+
+/**
+ * Pairs RAW files with their JPEGs so a shot counts (and is shown) once.
+ *
+ *  - camera JPEG: same folder, same base name as the RAW (IMG_1.ORF + IMG_1.JPG)
+ *  - edited export (optional): a JPEG in the same folder or any sub-folder whose base name equals the
+ *    RAW's or starts with it followed by a separator (IMG_1-Edit.jpg, export/IMG_1.jpg, IMG_1_2.jpg)
+ *
+ * rawMode: separate (no pairing) | jpg (one item, the JPEG) | raw (one item, the RAW) | pair (one item, JPEG + RAW link)
+ */
+final class FileGroupingService {
+    private const RAW_EXT = [
+        'orf', 'arw', 'sr2', 'srf', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'dng', 'raf', 'rw2', 'rwl',
+        'pef', 'srw', '3fr', 'erf', 'kdc', 'mrw', 'x3f', 'iiq', 'fff', 'dcr', 'mef', 'mos',
+    ];
+    private const JPEG_EXT = ['jpg', 'jpeg', 'jpe', 'jfif'];
+
+    public function __construct(private MemoriesExifRepository $repository) {
+    }
+
+    /**
+     * @param array{mode:string,storage:int,paths:list<string>} $scope
+     */
+    public function build(array $scope, UserSettings $settings): FileGroups {
+        $mode = $settings->rawMode;
+        if ($mode === 'separate') {
+            return FileGroups::none();
+        }
+        $preferEdited = $settings->editedMode === 'prefer';
+
+        /** @var array<string,int> $raws dir/base => file id */
+        $raws = [];
+        /** @var list<array{0:int,1:string,2:string}> $jpegs */
+        $jpegs = [];
+        foreach ($this->repository->listPaths($scope) as $row) {
+            $path = (string)$row['path'];
+            $slash = strrpos($path, '/');
+            $dir = $slash === false ? '' : mb_strtolower(substr($path, 0, $slash));
+            $file = $slash === false ? $path : substr($path, $slash + 1);
+            $dot = strrpos($file, '.');
+            if ($dot === false || $dot === 0) {
+                continue;
+            }
+            $ext = strtolower(substr($file, $dot + 1));
+            $base = mb_strtolower(substr($file, 0, $dot));
+            $id = (int)$row['fileid'];
+
+            if (in_array($ext, self::RAW_EXT, true)) {
+                $key = $dir . '/' . $base;
+                if (!isset($raws[$key]) || $id < $raws[$key]) {
+                    $raws[$key] = $id;
+                }
+            } elseif (in_array($ext, self::JPEG_EXT, true)) {
+                $jpegs[] = [$id, $dir, $base];
+            }
+        }
+        if ($raws === [] || $jpegs === []) {
+            return FileGroups::none();
+        }
+
+        /** @var array<string,int> $cam camera JPEG per RAW key */
+        $cam = [];
+        /** @var array<string,list<int>> $edited */
+        $edited = [];
+        foreach ($jpegs as [$id, $dir, $base]) {
+            $key = $dir . '/' . $base;
+            if (isset($raws[$key])) {
+                if (!isset($cam[$key]) || $id < $cam[$key]) {
+                    $cam[$key] = $id;
+                }
+                continue;
+            }
+            if (!$preferEdited) {
+                continue;
+            }
+            $match = $this->matchEdited($dir, $base, $raws);
+            if ($match !== null) {
+                $edited[$match][] = $id;
+            }
+        }
+
+        $hidden = [];
+        $companion = [];
+        $badge = [];
+        foreach ($raws as $key => $rawId) {
+            $camId = $cam[$key] ?? null;
+            $ed = $edited[$key] ?? [];
+            $jpegIds = $ed;
+            if ($camId !== null) {
+                $jpegIds[] = $camId;
+            }
+            if ($jpegIds === []) {
+                continue; // RAW without any JPEG stays a normal item
+            }
+            $jpegRep = $ed !== [] ? max($ed) : (int)$camId; // an edited export wins over the camera JPEG
+
+            if ($mode === 'raw') {
+                foreach ($jpegIds as $j) {
+                    $hidden[$j] = true;
+                }
+                $companion[$rawId] = $jpegRep; // used for the thumbnail (RAW previews are often unavailable)
+                $badge[$rawId] = 'RAW';
+            } else {
+                $hidden[$rawId] = true;
+                foreach ($jpegIds as $j) {
+                    if ($j !== $jpegRep) {
+                        $hidden[$j] = true;
+                    }
+                }
+                if ($mode === 'pair') {
+                    $companion[$jpegRep] = $rawId;
+                    $badge[$jpegRep] = 'JPG+RAW';
+                }
+            }
+        }
+
+        return new FileGroups($hidden, $companion, $badge);
+    }
+
+    /**
+     * RAW key an exported JPEG belongs to: same folder or any ancestor folder, same base name or
+     * base name + separator + suffix. Deepest folder and longest name win.
+     *
+     * @param array<string,int> $raws
+     */
+    private function matchEdited(string $dir, string $base, array $raws): ?string {
+        $candidates = [];
+        $c = $base;
+        while (true) {
+            if (mb_strlen($c) >= 3) {
+                $candidates[] = $c;
+            }
+            if (preg_match('/^(.*)[-_ .(]/su', $c, $m) !== 1 || $m[1] === '') {
+                break;
+            }
+            $c = $m[1];
+        }
+
+        $a = $dir;
+        while (true) {
+            foreach ($candidates as $cand) {
+                if ($a === $dir && $cand === $base) {
+                    continue; // same folder + same name is the camera JPEG, handled by the caller
+                }
+                $key = $a . '/' . $cand;
+                if (isset($raws[$key])) {
+                    return $key;
+                }
+            }
+            $p = strrpos($a, '/');
+            if ($p === false) {
+                break;
+            }
+            $a = substr($a, 0, $p);
+        }
+        return null;
+    }
+}

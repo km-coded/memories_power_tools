@@ -15,7 +15,7 @@ use OCP\IDBConnection;
 final class PhotoSearchService {
     public const MAX_LIMIT = 120;
     private const CACHE_TTL = 300;
-    private const CACHE_VERSION = 'p1';
+    private const CACHE_VERSION = 'p2';
     private const MAX_CACHED = 60000;
 
     private ICache $cache;
@@ -24,6 +24,7 @@ final class PhotoSearchService {
         private MemoriesExifRepository $repository,
         private ExifNormalizer $normalizer,
         private SettingsService $settingsService,
+        private FileGroupingService $grouping,
         private IDBConnection $db,
         ICacheFactory $cacheFactory,
     ) {
@@ -39,6 +40,8 @@ final class PhotoSearchService {
         $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filter->toArray(), $scopeMode, $settings->analysisArray()]));
         $ids = null;
         $ts = [];
+        $comp = [];
+        $badges = [];
         $cached = false;
         $hit = $this->cache->get($key);
         if (is_string($hit)) {
@@ -46,13 +49,15 @@ final class PhotoSearchService {
             if (is_array($data) && is_array($data['ids'] ?? null) && is_array($data['ts'] ?? null)) {
                 $ids = array_map('intval', $data['ids']);
                 $ts = array_map('intval', $data['ts']);
+                $comp = is_array($data['comp'] ?? null) ? $data['comp'] : [];
+                $badges = is_array($data['badge'] ?? null) ? $data['badge'] : [];
                 $cached = count($ids) === count($ts);
             }
         }
         if (!$cached) {
-            [$ids, $ts] = $this->collect($scope, $filter, $settings);
+            [$ids, $ts, $comp, $badges] = $this->collect($scope, $filter, $settings);
             if (count($ids) <= self::MAX_CACHED) {
-                $json = json_encode(['ids' => $ids, 'ts' => $ts]);
+                $json = json_encode(['ids' => $ids, 'ts' => $ts, 'comp' => $comp, 'badge' => $badges]);
                 if ($json !== false) {
                     $this->cache->set($key, $json, self::CACHE_TTL);
                 }
@@ -79,8 +84,13 @@ final class PhotoSearchService {
             if (!isset($info[$id])) {
                 continue; // deleted or moved since indexing
             }
+            $companion = $comp[$id] ?? null;
             $items[] = [
                 'id' => $id,
+                'preview_id' => ($settings->rawMode === 'raw' && $companion !== null) ? (int)$companion : $id,
+                'raw_id' => ($settings->rawMode === 'pair' && $companion !== null) ? (int)$companion : null,
+                'badge' => $badges[$id] ?? null,
+                'folder_id' => $info[$id]['parent'],
                 'name' => $info[$id]['name'],
                 'path' => $info[$id]['path'],
                 'rel' => $this->relativeTo($info[$id]['path'], $roots),
@@ -106,12 +116,18 @@ final class PhotoSearchService {
 
     /**
      * @param array{mode:string,storage:int,paths:list<string>} $scope
-     * @return array{0:list<int>,1:list<int>} ids and timestamps, newest first
+     * @return array{0:list<int>,1:list<int>,2:array<int,int>,3:array<int,string>} ids, timestamps (newest first), companions, badges
      */
     private function collect(array $scope, ShotFilter $filter, UserSettings $settings): array {
         $ids = [];
         $ts = [];
+        $comp = [];
+        $badges = [];
+        $groups = $this->grouping->build($scope, $settings);
         foreach ($this->repository->iterate($scope) as $row) {
+            if ($groups->isHidden((int)$row['fileid'])) {
+                continue; // represented by its RAW/JPEG partner
+            }
             $exif = $row['exif'];
             if (is_string($exif)) {
                 $exif = json_decode($exif, true);
@@ -129,13 +145,22 @@ final class PhotoSearchService {
             if (!$filter->matches($shot)) {
                 continue;
             }
-            $ids[] = (int)$row['fileid'];
+            $id = (int)$row['fileid'];
+            $ids[] = $id;
             $ts[] = $shot->timestamp ?? 0;
+            $c = $groups->companion($id);
+            if ($c !== null) {
+                $comp[$id] = $c;
+            }
+            $b = $groups->badge($id);
+            if ($b !== null) {
+                $badges[$id] = $b;
+            }
         }
         if ($ids !== []) {
             array_multisort($ts, SORT_DESC, SORT_NUMERIC, $ids, SORT_DESC, SORT_NUMERIC);
         }
-        return [$ids, $ts];
+        return [$ids, $ts, $comp, $badges];
     }
 
     /**
@@ -223,14 +248,14 @@ final class PhotoSearchService {
      * File names for one page of ids, restricted to the user's own storage.
      *
      * @param list<int> $ids
-     * @return array<int,array{name:string,path:string}>
+     * @return array<int,array{name:string,path:string,parent:int}>
      */
     private function describe(array $ids, int $storage): array {
         if ($ids === []) {
             return [];
         }
         $qb = $this->db->getQueryBuilder();
-        $qb->select('fileid', 'name', 'path')
+        $qb->select('fileid', 'name', 'path', 'parent')
             ->from('filecache')
             ->where($qb->expr()->eq('storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
             ->andWhere($qb->expr()->in('fileid', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
@@ -242,6 +267,7 @@ final class PhotoSearchService {
             $out[(int)$row['fileid']] = [
                 'name' => mb_scrub((string)$row['name']),
                 'path' => mb_scrub($path),
+                'parent' => (int)$row['parent'],
             ];
         }
         $result->closeCursor();

@@ -24,6 +24,8 @@ final class SettingsService {
             openWith: $this->config->getUserValue($uid, self::APP, 'open_with', 'files'),
             memoriesLink: $this->config->getUserValue($uid, self::APP, 'memories_link', UserSettings::DEFAULT_MEMORIES_LINK),
             memoriesRoot: $this->config->getUserValue($uid, self::APP, 'memories_root', ''),
+            rawMode: $this->config->getUserValue($uid, self::APP, 'raw_mode', 'separate'),
+            editedMode: $this->config->getUserValue($uid, self::APP, 'edited_mode', 'off'),
         );
     }
 
@@ -37,5 +39,7 @@ final class SettingsService {
         $this->config->setUserValue($uid, self::APP, 'open_with', $s->openWith);
         $this->config->setUserValue($uid, self::APP, 'memories_link', $s->memoriesLink);
         $this->config->setUserValue($uid, self::APP, 'memories_root', $s->memoriesRoot);
+        $this->config->setUserValue($uid, self::APP, 'raw_mode', $s->rawMode);
+        $this->config->setUserValue($uid, self::APP, 'edited_mode', $s->editedMode);
     }
 }

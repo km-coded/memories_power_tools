@@ -46,6 +46,8 @@ class SettingsController extends Controller {
         string $openWith = 'files',
         string $memoriesLink = '',
         string $memoriesRoot = '',
+        string $rawMode = 'separate',
+        string $editedMode = 'off',
     ): JSONResponse {
         $user = $this->userSession->getUser();
         if ($user === null) {
@@ -61,6 +63,8 @@ class SettingsController extends Controller {
             openWith: $openWith,
             memoriesLink: $memoriesLink,
             memoriesRoot: $memoriesRoot,
+            rawMode: $rawMode,
+            editedMode: $editedMode,
         );
         $this->settings->save($user->getUID(), $settings);
         return new JSONResponse($settings->toArray());

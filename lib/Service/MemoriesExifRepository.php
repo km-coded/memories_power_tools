@@ -64,21 +64,45 @@ final class MemoriesExifRepository {
     }
 
     /**
+     * Photos with their EXIF JSON and path.
+     *
      * @param array{mode:string,storage:int,paths:list<string>} $scope
-     * @return \Generator<int,array{fileid:mixed,datetaken:mixed,epoch:mixed,exif:mixed}>
+     * @return \Generator<int,array{fileid:mixed,datetaken:mixed,epoch:mixed,exif:mixed,path:mixed}>
      */
     public function iterate(array $scope): \Generator {
+        yield from $this->stream($scope, ['m.fileid', 'm.datetaken', 'm.epoch', 'm.exif', 'f.path'], true);
+    }
+
+    /**
+     * Only file id and path of every indexed photo (cheap; used to pair RAW and JPEG files).
+     *
+     * @param array{mode:string,storage:int,paths:list<string>} $scope
+     * @return \Generator<int,array{fileid:mixed,path:mixed}>
+     */
+    public function listPaths(array $scope): \Generator {
+        yield from $this->stream($scope, ['m.fileid', 'f.path'], false);
+    }
+
+    /**
+     * @param array{mode:string,storage:int,paths:list<string>} $scope
+     * @param list<string> $columns
+     * @return \Generator<int,array<string,mixed>>
+     */
+    private function stream(array $scope, array $columns, bool $needExif): \Generator {
         $last = 0;
         while (true) {
             $qb = $this->db->getQueryBuilder();
-            $qb->select('m.fileid', 'm.datetaken', 'm.epoch', 'm.exif')
+            $qb->select(...$columns)
                 ->from('memories', 'm')
                 ->innerJoin('m', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'm.fileid'))
                 ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($scope['storage'], IQueryBuilder::PARAM_INT)))
                 ->andWhere($qb->expr()->eq('m.isvideo', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
-                ->andWhere($qb->expr()->isNotNull('m.exif'))
                 ->andWhere($qb->expr()->gt('m.fileid', $qb->createNamedParameter($last, IQueryBuilder::PARAM_INT)))
                 ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter('files/%')));
+
+            if ($needExif) {
+                $qb->andWhere($qb->expr()->isNotNull('m.exif'));
+            }
 
             if ($scope['mode'] === 'timeline' && $scope['paths'] !== []) {
                 $or = [];
