@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1 - Unreleased
+
+- Fix "Open in Memories": the photo viewer is addressed as `#v/<id of the containing folder>/<file id>` (e.g. `.../folders/Konzerte/Show#v/20758/1199382`). New default template `{memories}/folders/{folder}#v/{folderid}/{id}`; a stored template equal to the old default (`#v={id}`) is replaced automatically.
+
 ## 0.6.0 - Unreleased
 
 - RAW + JPEG pairing (Settings -> RAW & JPEG): a RAW and a JPEG in the same folder with the same file name count and show as one shot. Modes: separate files / one item (JPEG) / one item (RAW) / one item (JPEG & RAW, JPEG shown + "Open RAW" link). Applies to statistics, equipment lists and the photo list; RAW files without a JPEG stay as they are. Thumbnails in RAW mode come from the JPEG because RAW previews are often unavailable.

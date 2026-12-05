@@ -621,7 +621,7 @@
                 var full = String(it.path || '').split('/');
                 var rel = String(it.rel !== undefined ? it.rel : it.path || '').split('/');
                 var enc = function (a) { return a.map(encodeURIComponent).join('/'); };
-                var tpl = st.memoriesLink || '{memories}/folders/{folder}#v={id}';
+                var tpl = st.memoriesLink || '{memories}/folders/{folder}#v/{folderid}/{id}';
                 var folder = enc(rel.slice(0, -1));
                 if (folder === '') { tpl = tpl.split('/{folder}').join(''); }   // photo sits directly in the root
                 var url = fill(tpl, {

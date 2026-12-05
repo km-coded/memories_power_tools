@@ -13,7 +13,10 @@ final class UserSettings {
     /** fields of the EXIF line in the photo viewer, in display order */
     public const INFO_FIELDS = ['camera', 'lens', 'focal', 'aperture', 'shutter', 'iso', 'date'];
     public const DEFAULT_INFO_FIELDS = ['camera', 'lens', 'focal', 'aperture', 'shutter', 'iso'];
-    public const DEFAULT_MEMORIES_LINK = '{memories}/folders/{folder}#v={id}';
+    /** Memories opens a photo via #v/<id of the folder>/<file id> in its folder view */
+    public const DEFAULT_MEMORIES_LINK = '{memories}/folders/{folder}#v/{folderid}/{id}';
+    /** default of versions <= 0.6.0; did not open the photo, so it is replaced by the current default */
+    private const OLD_DEFAULT_MEMORIES_LINK = '{memories}/folders/{folder}#v={id}';
 
     /** @var array<string,string> normalised raw value => display name */
     private array $aliasMap;
@@ -54,6 +57,9 @@ final class UserSettings {
 
         // the link ends up in an href: only same-site paths, the {memories} placeholder or http(s) are allowed
         $link = trim($memoriesLink);
+        if ($link === self::OLD_DEFAULT_MEMORIES_LINK) {
+            $link = self::DEFAULT_MEMORIES_LINK;
+        }
         $this->memoriesLink = ($link !== '' && mb_strlen($link) <= 300 && preg_match('~^(\{memories\}|/|https?://)~', $link) === 1)
             ? $link
             : self::DEFAULT_MEMORIES_LINK;
