@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.1 - Unreleased
+
+- "Open in Memories" uses the day id from the Memories index (`memories.dayid`, fallback: computed from the date taken) as `#v/<dayid>/<file id>`; `{folderid}` stays available as a placeholder but is no longer the default. Templates from 0.5.x/0.6.x (`#v={id}`, `#v/{folderid}/{id}`) are replaced by the new default automatically. Photos without a day id open the folder only.
+- Photo list items carry `dayid`.
+
+## 0.7.0 - Unreleased
+
+- Fix "Open in Memories": the number in `#v/<n>/<file id>` is Memories' day id (days since 1970-01-01 of the date taken, e.g. 20758 = 2026-11-01), not a folder id. New placeholder `{dayid}`, new default template `{memories}/folders/{folder}#v/{dayid}/{id}`; templates from 0.5.x/0.6.x are replaced automatically. Photos without a date taken open the folder only.
+- Thumbnail overlays: the file extension is always shown top-left (JPG, ORF, ...); status badges are shown top-right: EDIT (an edited export represents the shot), +RAW (JPEG & RAW mode), +JPG (RAW mode).
+
 ## 0.6.1 - Unreleased
 
 - Fix "Open in Memories": the photo viewer is addressed as `#v/<id of the containing folder>/<file id>` (e.g. `.../folders/Konzerte/Show#v/20758/1199382`). New default template `{memories}/folders/{folder}#v/{folderid}/{id}`; a stored template equal to the old default (`#v={id}`) is replaced automatically.

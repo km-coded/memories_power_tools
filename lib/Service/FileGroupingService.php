@@ -85,7 +85,7 @@ final class FileGroupingService {
 
         $hidden = [];
         $companion = [];
-        $badge = [];
+        $badges = [];
         foreach ($raws as $key => $rawId) {
             $camId = $cam[$key] ?? null;
             $ed = $edited[$key] ?? [];
@@ -103,7 +103,7 @@ final class FileGroupingService {
                     $hidden[$j] = true;
                 }
                 $companion[$rawId] = $jpegRep; // used for the thumbnail (RAW previews are often unavailable)
-                $badge[$rawId] = 'RAW';
+                $badges[$rawId] = $ed !== [] ? ['EDIT', '+JPG'] : ['+JPG'];
             } else {
                 $hidden[$rawId] = true;
                 foreach ($jpegIds as $j) {
@@ -113,12 +113,21 @@ final class FileGroupingService {
                 }
                 if ($mode === 'pair') {
                     $companion[$jpegRep] = $rawId;
-                    $badge[$jpegRep] = 'JPG+RAW';
+                }
+                $marks = [];
+                if ($ed !== []) {
+                    $marks[] = 'EDIT';
+                }
+                if ($mode === 'pair') {
+                    $marks[] = '+RAW';
+                }
+                if ($marks !== []) {
+                    $badges[$jpegRep] = $marks;
                 }
             }
         }
 
-        return new FileGroups($hidden, $companion, $badge);
+        return new FileGroups($hidden, $companion, $badges);
     }
 
     /**

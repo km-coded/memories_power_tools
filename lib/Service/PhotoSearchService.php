@@ -15,7 +15,7 @@ use OCP\IDBConnection;
 final class PhotoSearchService {
     public const MAX_LIMIT = 120;
     private const CACHE_TTL = 300;
-    private const CACHE_VERSION = 'p2';
+    private const CACHE_VERSION = 'p3';
     private const MAX_CACHED = 60000;
 
     private ICache $cache;
@@ -50,14 +50,14 @@ final class PhotoSearchService {
                 $ids = array_map('intval', $data['ids']);
                 $ts = array_map('intval', $data['ts']);
                 $comp = is_array($data['comp'] ?? null) ? $data['comp'] : [];
-                $badges = is_array($data['badge'] ?? null) ? $data['badge'] : [];
+                $badges = is_array($data['badges'] ?? null) ? $data['badges'] : [];
                 $cached = count($ids) === count($ts);
             }
         }
         if (!$cached) {
             [$ids, $ts, $comp, $badges] = $this->collect($scope, $filter, $settings);
             if (count($ids) <= self::MAX_CACHED) {
-                $json = json_encode(['ids' => $ids, 'ts' => $ts, 'comp' => $comp, 'badge' => $badges]);
+                $json = json_encode(['ids' => $ids, 'ts' => $ts, 'comp' => $comp, 'badges' => $badges]);
                 if ($json !== false) {
                     $this->cache->set($key, $json, self::CACHE_TTL);
                 }
@@ -77,6 +77,7 @@ final class PhotoSearchService {
         $sliceTs = array_slice($ts, $offset, $limit);
         $info = $this->describe($sliceIds, $scope['storage']);
         $exif = $this->exifFor($sliceIds, $settings, $scope['storage']);
+        $dayIds = $this->dayIdsFor($sliceIds, $scope['storage']);
         $roots = $settings->memoriesRoot !== '' ? [$settings->memoriesRoot] : $this->repository->timelineRoots($uid);
 
         $items = [];
@@ -89,13 +90,14 @@ final class PhotoSearchService {
                 'id' => $id,
                 'preview_id' => ($settings->rawMode === 'raw' && $companion !== null) ? (int)$companion : $id,
                 'raw_id' => ($settings->rawMode === 'pair' && $companion !== null) ? (int)$companion : null,
-                'badge' => $badges[$id] ?? null,
+                'badges' => array_values($badges[$id] ?? []),
+                'dayid' => $dayIds[$id] ?? ($sliceTs[$i] > 0 ? intdiv($sliceTs[$i], 86400) : null),
                 'folder_id' => $info[$id]['parent'],
                 'name' => $info[$id]['name'],
                 'path' => $info[$id]['path'],
                 'rel' => $this->relativeTo($info[$id]['path'], $roots),
                 'taken' => $sliceTs[$i] > 0 ? gmdate('Y-m-d H:i', $sliceTs[$i]) : null,
-                'exif' => $exif[$id] ?? [],
+                'exif' => $exif[$id]['display'] ?? [],
             ];
         }
 
@@ -116,7 +118,7 @@ final class PhotoSearchService {
 
     /**
      * @param array{mode:string,storage:int,paths:list<string>} $scope
-     * @return array{0:list<int>,1:list<int>,2:array<int,int>,3:array<int,string>} ids, timestamps (newest first), companions, badges
+     * @return array{0:list<int>,1:list<int>,2:array<int,int>,3:array<int,list<string>>} ids, timestamps (newest first), companions, badges
      */
     private function collect(array $scope, ShotFilter $filter, UserSettings $settings): array {
         $ids = [];
@@ -152,8 +154,8 @@ final class PhotoSearchService {
             if ($c !== null) {
                 $comp[$id] = $c;
             }
-            $b = $groups->badge($id);
-            if ($b !== null) {
+            $b = $groups->badges($id);
+            if ($b !== []) {
                 $badges[$id] = $b;
             }
         }
@@ -180,10 +182,42 @@ final class PhotoSearchService {
     }
 
     /**
+     * Memories' own day id per photo (memories.dayid = days since 1970-01-01 of the date taken). It is what
+     * Memories puts in its viewer link (#v/<dayid>/<fileid>). Optional: on any problem the caller computes it.
+     *
+     * @param list<int> $ids
+     * @return array<int,int>
+     */
+    private function dayIdsFor(array $ids, int $storage): array {
+        if ($ids === []) {
+            return [];
+        }
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('m.fileid', 'm.dayid')
+                ->from('memories', 'm')
+                ->innerJoin('m', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'm.fileid'))
+                ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
+                ->andWhere($qb->expr()->in('m.fileid', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+            $out = [];
+            $result = $qb->executeQuery();
+            while (($row = $result->fetch()) !== false) {
+                if ($row['dayid'] !== null && (int)$row['dayid'] > 0) {
+                    $out[(int)$row['fileid']] = (int)$row['dayid'];
+                }
+            }
+            $result->closeCursor();
+            return $out;
+        } catch (\Throwable) {
+            return [];
+        }
+    }
+
+    /**
      * Ready-to-show EXIF strings for one page of ids (camera, lens, focal, aperture, shutter, iso, date).
      *
      * @param list<int> $ids
-     * @return array<int,array<string,string>>
+     * @return array<int,array{display:array<string,string>}>
      */
     private function exifFor(array $ids, UserSettings $settings, int $storage): array {
         if ($ids === []) {
@@ -207,7 +241,7 @@ final class PhotoSearchService {
                 continue;
             }
             $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
-            $out[(int)$row['fileid']] = $this->display($shot);
+            $out[(int)$row['fileid']] = ['display' => $this->display($shot)];
         }
         $result->closeCursor();
         return $out;

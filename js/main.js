@@ -590,6 +590,11 @@
             });
         }
 
+        function fileExt(name) {
+            var m = /\.([A-Za-z0-9]{1,5})$/.exec(String(name || ''));
+            return m ? m[1].toUpperCase() : '';
+        }
+
         function photoTile(it, index) {
             return h('button', {
                 type: 'button', class: 'mpt-tile',
@@ -597,7 +602,10 @@
                 onclick: function () { openLightbox(index); },
             }, [
                 h('img', { src: previewUrl(it.preview_id || it.id, 256), alt: it.name, loading: 'lazy', decoding: 'async' }),
-                it.badge ? h('span', { class: 'mpt-tile-badge', text: it.badge }) : null,
+                fileExt(it.name) ? h('span', { class: 'mpt-tile-ext', text: fileExt(it.name) }) : null,
+                (it.badges && it.badges.length) ? h('span', { class: 'mpt-tile-badges' }, it.badges.map(function (b) {
+                    return h('span', { class: 'mpt-tile-badge' + (b === 'EDIT' ? ' mpt-tile-badge-edit' : ''), text: b });
+                })) : null,
                 it.taken ? h('span', { class: 'mpt-tile-date', text: it.taken.slice(0, 10) }) : null,
             ]);
         }
@@ -621,15 +629,19 @@
                 var full = String(it.path || '').split('/');
                 var rel = String(it.rel !== undefined ? it.rel : it.path || '').split('/');
                 var enc = function (a) { return a.map(encodeURIComponent).join('/'); };
-                var tpl = st.memoriesLink || '{memories}/folders/{folder}#v/{folderid}/{id}';
+                var tpl = st.memoriesLink || '{memories}/folders/{folder}#v/{dayid}/{id}';
                 var folder = enc(rel.slice(0, -1));
                 if (folder === '') { tpl = tpl.split('/{folder}').join(''); }   // photo sits directly in the root
+                var noFolderId = tpl.indexOf('{folderid}') !== -1 && !it.folder_id;
+                var noDayId = tpl.indexOf('{dayid}') !== -1 && !it.dayid;
+                if (noFolderId || noDayId) { tpl = tpl.split('#')[0]; }          // id unknown: open the folder only
                 var url = fill(tpl, {
                     memories: memoriesBase,
                     folder: folder,
                     path: enc(rel),
                     fullfolder: enc(full.slice(0, -1)),
                     fullpath: enc(full),
+                    dayid: encodeURIComponent(it.dayid ? it.dayid : ''),
                     folderid: encodeURIComponent(it.folder_id !== undefined ? it.folder_id : ''),
                     name: encodeURIComponent(full[full.length - 1] || ''),
                     id: encodeURIComponent(it.id),
@@ -653,7 +665,8 @@
             var pos = (state.settings && state.settings.lightboxInfo) || 'below';
             var img = h('img', { class: 'mpt-lb-img', alt: '' });
             var info = h('div', { class: 'mpt-lb-info' });
-            var cap = h('div', { class: 'mpt-lb-cap' });
+            var tech = false;
+            var cap = h('div', { class: 'mpt-lb-cap', title: 'Click to show / hide file and folder id', onclick: function () { tech = !tech; show(idx); } });
             var open = h('a', { class: 'mpt-btn', target: '_blank', rel: 'noopener' });
             var openRaw = h('a', { class: 'mpt-btn', target: '_blank', rel: 'noopener', text: 'Open RAW in Files' });
             var stage = h('div', { class: 'mpt-lb-stage' }, pos === 'above' ? [info, img] : [img, info]);
@@ -667,7 +680,8 @@
                 var line = pos === 'off' ? '' : infoLine(it);
                 info.textContent = line;
                 info.style.display = line ? '' : 'none';
-                cap.textContent = it.name + (it.taken ? ' · ' + it.taken : '') + ' · ' + (i + 1) + ' / ' + fmtInt(ph.total === null ? ph.items.length : ph.total);
+                cap.textContent = it.name + (it.taken ? ' · ' + it.taken : '') + ' · ' + (i + 1) + ' / ' + fmtInt(ph.total === null ? ph.items.length : ph.total)
+                    + (tech ? ' · file ' + it.id + ' · folder ' + (it.folder_id || '?') : '');
                 var target = openTarget(it);
                 open.textContent = target.label;
                 open.setAttribute('href', target.url);
@@ -830,7 +844,7 @@
                 h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories root folder' }), root]),
                 h('p', { class: 'mpt-meta', text: 'Memories shows folders relative to its root folder (e.g. BILDER), so this part is cut from the path. Leave empty to use the root set in Memories; enter it here if the detection is wrong.' + detected }),
                 h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories link template' }), link]),
-                h('p', { class: 'mpt-meta', text: 'Used for "Open in Memories". Placeholders: {memories} = Memories app URL, {id} = file id, {folder} / {path} = folder / path of the photo relative to the Memories root, {fullfolder} / {fullpath} = including the root folder, {folderid} = file id of the containing folder, {name} = file name. If Memories only opens the folder and not the photo, adjust this template.' }),
+                h('p', { class: 'mpt-meta', text: 'Used for "Open in Memories". Placeholders: {memories} = Memories app URL, {id} = file id, {folder} / {path} = folder / path of the photo relative to the Memories root, {fullfolder} / {fullpath} = including the root folder, {dayid} = the Memories day id of the photo (days since 1970-01-01 of the date taken, as stored in the Memories index), {folderid} = id of the containing folder (oc_filecache.parent), {name} = file name. If Memories only opens the folder and not the photo, adjust this template.' }),
             ]));
         }
 

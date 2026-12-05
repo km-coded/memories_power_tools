@@ -179,4 +179,7 @@
 .mpt-input { width: 100%; margin: 0; font-family: var(--font-monospace, monospace); font-size: 13px; }
 
 /* RAW / JPEG badge */
-.mpt-tile-badge { position: absolute; top: 6px; left: 6px; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; letter-spacing: .3px; color: #fff; background: rgba(0, 0, 0, .6); }
+.mpt-tile-ext, .mpt-tile-badge { padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; letter-spacing: .3px; line-height: 1.5; color: #fff; background: rgba(0, 0, 0, .6); }
+.mpt-tile-ext { position: absolute; top: 6px; left: 6px; }
+.mpt-tile-badges { position: absolute; top: 6px; right: 6px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.mpt-tile-badge-edit { background: var(--color-primary-element, #0082c9); color: var(--color-primary-element-text, #fff); }

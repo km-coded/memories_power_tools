@@ -13,10 +13,13 @@ final class UserSettings {
     /** fields of the EXIF line in the photo viewer, in display order */
     public const INFO_FIELDS = ['camera', 'lens', 'focal', 'aperture', 'shutter', 'iso', 'date'];
     public const DEFAULT_INFO_FIELDS = ['camera', 'lens', 'focal', 'aperture', 'shutter', 'iso'];
-    /** Memories opens a photo via #v/<id of the folder>/<file id> in its folder view */
-    public const DEFAULT_MEMORIES_LINK = '{memories}/folders/{folder}#v/{folderid}/{id}';
-    /** default of versions <= 0.6.0; did not open the photo, so it is replaced by the current default */
-    private const OLD_DEFAULT_MEMORIES_LINK = '{memories}/folders/{folder}#v={id}';
+    /** Memories opens a photo via #v/<day id of the photo>/<file id> (day id = memories.dayid, days since 1970-01-01 of the date taken) */
+    public const DEFAULT_MEMORIES_LINK = '{memories}/folders/{folder}#v/{dayid}/{id}';
+    /** defaults of earlier versions that did not open the photo; replaced by the current default */
+    private const OLD_DEFAULT_MEMORIES_LINKS = [
+        '{memories}/folders/{folder}#v={id}',
+        '{memories}/folders/{folder}#v/{folderid}/{id}',
+    ];
 
     /** @var array<string,string> normalised raw value => display name */
     private array $aliasMap;
@@ -57,7 +60,7 @@ final class UserSettings {
 
         // the link ends up in an href: only same-site paths, the {memories} placeholder or http(s) are allowed
         $link = trim($memoriesLink);
-        if ($link === self::OLD_DEFAULT_MEMORIES_LINK) {
+        if (in_array($link, self::OLD_DEFAULT_MEMORIES_LINKS, true)) {
             $link = self::DEFAULT_MEMORIES_LINK;
         }
         $this->memoriesLink = ($link !== '' && mb_strlen($link) <= 300 && preg_match('~^(\{memories\}|/|https?://)~', $link) === 1)
