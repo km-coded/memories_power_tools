@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.2 - Unreleased
+
+- Memories link template accepts a shifted day id: `{dayid-10}` / `{dayid+3}`. Background: on one install the link that Memories itself shows uses a day id 10 lower than `oc_memories.dayid` for the same file (20758 vs 20768); the cause is unknown, so the shift can be tried without changing code.
+
 ## 0.7.1 - Unreleased
 
 - "Open in Memories" uses the day id from the Memories index (`memories.dayid`, fallback: computed from the date taken) as `#v/<dayid>/<file id>`; `{folderid}` stays available as a placeholder but is no longer the default. Templates from 0.5.x/0.6.x (`#v={id}`, `#v/{folderid}/{id}`) are replaced by the new default automatically. Photos without a day id open the folder only.

@@ -633,8 +633,10 @@
                 var folder = enc(rel.slice(0, -1));
                 if (folder === '') { tpl = tpl.split('/{folder}').join(''); }   // photo sits directly in the root
                 var noFolderId = tpl.indexOf('{folderid}') !== -1 && !it.folder_id;
-                var noDayId = tpl.indexOf('{dayid}') !== -1 && !it.dayid;
+                var noDayId = /\{dayid[+-]?\d*\}/.test(tpl) && !it.dayid;
                 if (noFolderId || noDayId) { tpl = tpl.split('#')[0]; }          // id unknown: open the folder only
+                // {dayid-10} / {dayid+3}: day id shifted by a number of days (for installs where the link day differs from the index)
+                tpl = tpl.replace(/\{dayid([+-]\d+)\}/g, function (m, d) { return it.dayid ? String(it.dayid + parseInt(d, 10)) : ''; });
                 var url = fill(tpl, {
                     memories: memoriesBase,
                     folder: folder,
@@ -844,7 +846,7 @@
                 h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories root folder' }), root]),
                 h('p', { class: 'mpt-meta', text: 'Memories shows folders relative to its root folder (e.g. BILDER), so this part is cut from the path. Leave empty to use the root set in Memories; enter it here if the detection is wrong.' + detected }),
                 h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories link template' }), link]),
-                h('p', { class: 'mpt-meta', text: 'Used for "Open in Memories". Placeholders: {memories} = Memories app URL, {id} = file id, {folder} / {path} = folder / path of the photo relative to the Memories root, {fullfolder} / {fullpath} = including the root folder, {dayid} = the Memories day id of the photo (days since 1970-01-01 of the date taken, as stored in the Memories index), {folderid} = id of the containing folder (oc_filecache.parent), {name} = file name. If Memories only opens the folder and not the photo, adjust this template.' }),
+                h('p', { class: 'mpt-meta', text: 'Used for "Open in Memories". Placeholders: {memories} = Memories app URL, {id} = file id, {folder} / {path} = folder / path of the photo relative to the Memories root, {fullfolder} / {fullpath} = including the root folder, {dayid} = the Memories day id of the photo (days since 1970-01-01 of the date taken, as stored in the Memories index; {dayid-10} / {dayid+3} shift it by that many days), {folderid} = id of the containing folder (oc_filecache.parent), {name} = file name. If Memories only opens the folder and not the photo, adjust this template.' }),
             ]));
         }
 
