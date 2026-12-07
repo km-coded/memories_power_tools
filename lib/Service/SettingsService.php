@@ -19,6 +19,7 @@ final class SettingsService {
             excludeSmartphones: $this->config->getUserValue($uid, self::APP, 'exclude_smartphones', '0') === '1',
             excludeActionCams: $this->config->getUserValue($uid, self::APP, 'exclude_action_cams', '0') === '1',
             lensAliases: $this->config->getUserValue($uid, self::APP, 'lens_aliases', ''),
+            includeShared: $this->config->getUserValue($uid, self::APP, 'include_shared', '1') === '1',
             lightboxInfo: $this->config->getUserValue($uid, self::APP, 'lightbox_info', 'below'),
             infoFields: $fields === '' ? [] : explode(',', $fields),
             openWith: $this->config->getUserValue($uid, self::APP, 'open_with', 'files'),
@@ -34,6 +35,7 @@ final class SettingsService {
         $this->config->setUserValue($uid, self::APP, 'exclude_smartphones', $s->excludeSmartphones ? '1' : '0');
         $this->config->setUserValue($uid, self::APP, 'exclude_action_cams', $s->excludeActionCams ? '1' : '0');
         $this->config->setUserValue($uid, self::APP, 'lens_aliases', $s->lensAliases);
+        $this->config->setUserValue($uid, self::APP, 'include_shared', $s->includeShared ? '1' : '0');
         $this->config->setUserValue($uid, self::APP, 'lightbox_info', $s->lightboxInfo);
         $this->config->setUserValue($uid, self::APP, 'info_fields', implode(',', $s->infoFields));
         $this->config->setUserValue($uid, self::APP, 'open_with', $s->openWith);

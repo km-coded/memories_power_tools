@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 - Unreleased
+
+- Shared folders, external storage and group folders are included (Settings -> Library, on by default). The app now collects every storage the user can reach (mount cache) together with its path prefix, instead of only the home storage; with the scope "Memories timeline" a mount counts when it lies inside the Memories folder (or contains it). Photos of such mounts get the path the user sees in their own file tree, so "Open folder in Memories" and the relative paths still work.
+- RAW/JPEG pairing keeps storages apart (same folder names in different storages never pair).
+- The info line above the list shows how many shared/external folders were added.
+
 ## 0.7.3 - Unreleased
 
 - "Open in Memories" is now "Open folder in Memories": it opens the photo's folder only. A link to the single photo could not be built reliably, because the day id in Memories' own links differs from `oc_memories.dayid` by varying amounts. "Open in Files" still opens the photo itself.

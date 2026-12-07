@@ -42,6 +42,7 @@ final class UserSettings {
         public readonly bool $excludeSmartphones = false,
         public readonly bool $excludeActionCams = false,
         public readonly string $lensAliases = '',
+        public readonly bool $includeShared = true,
         string $lightboxInfo = 'below',
         array $infoFields = self::DEFAULT_INFO_FIELDS,
         string $openWith = 'files',
@@ -92,6 +93,7 @@ final class UserSettings {
             'excludeSmartphones' => $this->excludeSmartphones,
             'excludeActionCams' => $this->excludeActionCams,
             'lensAliases' => $this->lensAliases,
+            'includeShared' => $this->includeShared,
             'rawMode' => $this->rawMode,
             'editedMode' => $this->editedMode,
         ];

@@ -104,12 +104,14 @@
                     memoriesRoot: d.memoriesRoot || '',
                     rawMode: d.rawMode || 'separate',
                     editedMode: d.editedMode || 'off',
+                    includeShared: d.includeShared !== false,
                 }),
             }).then(function (st) {
                 var before = state.settings || {};
                 if (before.mergeOlympusOm !== st.mergeOlympusOm || before.excludeSmartphones !== st.excludeSmartphones
                     || before.excludeActionCams !== st.excludeActionCams || before.lensAliases !== st.lensAliases
-                    || before.rawMode !== st.rawMode || before.editedMode !== st.editedMode) {
+                    || before.rawMode !== st.rawMode || before.editedMode !== st.editedMode
+                    || before.includeShared !== st.includeShared) {
                     state.photos.key = null;
                 }
                 state.settings = st;
@@ -338,7 +340,8 @@
         function renderMeta() {
             if (!state.data) { return null; }
             var m = state.data.meta;
-            var scope = m.scope.mode === 'all' ? 'all files' : 'timeline: ' + m.scope.paths.join(', ');
+            var scope = (m.scope.mode === 'all' ? 'all files' : 'timeline: ' + m.scope.paths.join(', '))
+                + (m.scope.shared ? ' + ' + m.scope.shared + ' shared/external folder' + (m.scope.shared === 1 ? '' : 's') : '');
             var when = new Date(m.generated_at).toLocaleTimeString();
             return h('p', { class: 'mpt-meta', text:
                 fmtInt(m.analyzed) + ' photos with EXIF analysed (' + scope + ')' +
@@ -850,6 +853,14 @@
             ]));
         }
 
+        function libraryCard() {
+            return card('Library', 'what is analysed', h('div', { class: 'mpt-settings' }, [
+                checkbox('Include shared folders and external storage',
+                    'Folders other people shared with you, external storage and group folders that appear in your files are analysed too, as long as they lie inside the Memories folder (or anywhere with the scope "All my files"). Only photos that Memories has indexed are counted.',
+                    'includeShared'),
+            ]));
+        }
+
         function rawCard() {
             var edited = h('input', {
                 type: 'checkbox', id: 'mpt-editedMode',
@@ -906,6 +917,7 @@
                         return ta;
                     })(),
                 ])),
+                libraryCard(),
                 rawCard(),
                 viewerCard(),
                 h('div', { class: 'mpt-actions' }, [

@@ -35,7 +35,7 @@ final class PhotoSearchService {
     public function search(string $uid, ShotFilter $filter, string $scopeMode, string $sort, int $offset, int $limit): array {
         $t0 = microtime(true);
         $settings = $this->settingsService->get($uid);
-        $scope = $this->repository->resolveScope($uid, $scopeMode);
+        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared);
 
         $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filter->toArray(), $scopeMode, $settings->analysisArray()]));
         $ids = null;
@@ -75,9 +75,10 @@ final class PhotoSearchService {
         $limit = max(1, min(self::MAX_LIMIT, $limit));
         $sliceIds = array_slice($ids, $offset, $limit);
         $sliceTs = array_slice($ts, $offset, $limit);
-        $info = $this->describe($sliceIds, $scope['storage']);
-        $exif = $this->exifFor($sliceIds, $settings, $scope['storage']);
-        $dayIds = $this->dayIdsFor($sliceIds, $scope['storage']);
+        $storages = array_values(array_unique(array_map(static fn (array $s): int => $s['storage'], $scope['sources'])));
+        $info = $this->describe($sliceIds, $scope, $storages);
+        $exif = $this->exifFor($sliceIds, $settings, $storages);
+        $dayIds = $this->dayIdsFor($sliceIds, $storages);
         $roots = $settings->memoriesRoot !== '' ? [$settings->memoriesRoot] : $this->repository->timelineRoots($uid);
 
         $items = [];
@@ -166,6 +167,35 @@ final class PhotoSearchService {
     }
 
     /**
+     * Path of a file in the user's own file tree. Files of shared folders / external storage live in another
+     * storage under a different internal path; the matching source maps its prefix back to where it is mounted.
+     *
+     * @param list<array{storage:int,prefix:string,virtual:string}> $sources
+     */
+    private function virtualPath(int $storage, string $path, array $sources): string {
+        $best = null;
+        foreach ($sources as $s) {
+            if ($s['storage'] !== $storage) {
+                continue;
+            }
+            $pre = $s['prefix'];
+            if ($pre === '' || $path === $pre || str_starts_with($path, $pre . '/')) {
+                if ($best === null || strlen($pre) > strlen($best['prefix'])) {
+                    $best = $s;
+                }
+            }
+        }
+        if ($best === null) {
+            return (string)preg_replace('#^files/#', '', $path);
+        }
+        $rest = $best['prefix'] === '' ? $path : substr($path, strlen($best['prefix']) + 1);
+        if ($best['virtual'] === '') {
+            return $rest;
+        }
+        return $rest === '' ? $best['virtual'] : $best['virtual'] . '/' . $rest;
+    }
+
+    /**
      * Path relative to the Memories root folder (Memories addresses folders relative to it).
      * The longest matching root wins; photos outside every root keep their full path.
      *
@@ -188,7 +218,7 @@ final class PhotoSearchService {
      * @param list<int> $ids
      * @return array<int,int>
      */
-    private function dayIdsFor(array $ids, int $storage): array {
+    private function dayIdsFor(array $ids, array $storages): array {
         if ($ids === []) {
             return [];
         }
@@ -197,7 +227,7 @@ final class PhotoSearchService {
             $qb->select('m.fileid', 'm.dayid')
                 ->from('memories', 'm')
                 ->innerJoin('m', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'm.fileid'))
-                ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
+                ->where($qb->expr()->in('f.storage', $qb->createNamedParameter($storages, IQueryBuilder::PARAM_INT_ARRAY)))
                 ->andWhere($qb->expr()->in('m.fileid', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
             $out = [];
             $result = $qb->executeQuery();
@@ -219,7 +249,7 @@ final class PhotoSearchService {
      * @param list<int> $ids
      * @return array<int,array{display:array<string,string>}>
      */
-    private function exifFor(array $ids, UserSettings $settings, int $storage): array {
+    private function exifFor(array $ids, UserSettings $settings, array $storages): array {
         if ($ids === []) {
             return [];
         }
@@ -227,7 +257,7 @@ final class PhotoSearchService {
         $qb->select('m.fileid', 'm.datetaken', 'm.epoch', 'm.exif')
             ->from('memories', 'm')
             ->innerJoin('m', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'm.fileid'))
-            ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
+            ->where($qb->expr()->in('f.storage', $qb->createNamedParameter($storages, IQueryBuilder::PARAM_INT_ARRAY)))
             ->andWhere($qb->expr()->in('m.fileid', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
 
         $out = [];
@@ -284,20 +314,20 @@ final class PhotoSearchService {
      * @param list<int> $ids
      * @return array<int,array{name:string,path:string,parent:int}>
      */
-    private function describe(array $ids, int $storage): array {
+    private function describe(array $ids, array $scope, array $storages): array {
         if ($ids === []) {
             return [];
         }
         $qb = $this->db->getQueryBuilder();
-        $qb->select('fileid', 'name', 'path', 'parent')
+        $qb->select('fileid', 'name', 'path', 'parent', 'storage')
             ->from('filecache')
-            ->where($qb->expr()->eq('storage', $qb->createNamedParameter($storage, IQueryBuilder::PARAM_INT)))
+            ->where($qb->expr()->in('storage', $qb->createNamedParameter($storages, IQueryBuilder::PARAM_INT_ARRAY)))
             ->andWhere($qb->expr()->in('fileid', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
 
         $out = [];
         $result = $qb->executeQuery();
         while (($row = $result->fetch()) !== false) {
-            $path = (string)preg_replace('#^files/#', '', (string)$row['path']);
+            $path = $this->virtualPath((int)$row['storage'], (string)$row['path'], $scope['sources']);
             $out[(int)$row['fileid']] = [
                 'name' => mb_scrub((string)$row['name']),
                 'path' => mb_scrub($path),

@@ -47,7 +47,7 @@ final class AnalyticsService {
         }
 
         $t0 = microtime(true);
-        $scope = $this->repository->resolveScope($uid, $scopeMode);
+        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared);
         $groups = $this->grouping->build($scope, $settings);
         $gear = new GearAccumulator();
         $stats = new StatsAccumulator();
@@ -94,7 +94,7 @@ final class AnalyticsService {
                 'excluded' => $excluded,
                 'grouped_files' => $groups->hiddenCount(),
                 'settings' => $settings->toArray(),
-                'scope' => ['mode' => $scope['mode'], 'paths' => $scope['paths']],
+                'scope' => ['mode' => $scope['mode'], 'paths' => $scope['paths'], 'shared' => $scope['shared']],
                 'filters' => $filters,
                 'generated_at' => gmdate('c'),
                 'duration_ms' => (int)round((microtime(true) - $t0) * 1000),

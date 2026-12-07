@@ -4,18 +4,28 @@ declare(strict_types=1);
 namespace OCA\MemoriesPowerTools\Service;
 
 use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\Files\Config\IUserMountCache;
 use OCP\Files\IRootFolder;
 use OCP\IConfig;
 use OCP\IDBConnection;
+use OCP\IUserManager;
 
 /**
  * The ONLY class that touches the Memories database schema.
  *
- * Reads `memories.fileid, datetaken, epoch, exif` (photos only) and restricts rows to the
- * user's own storage and, by default, to the user's Memories timeline folder(s).
+ * Reads `memories.fileid, datetaken, epoch, exif` (photos only) and restricts rows to what the user can
+ * reach: their own files plus, optionally, folders shared with them and external storage, limited to the
+ * Memories timeline folder(s) unless the scope is "all".
  *
  * This is an interim coupling until Memories offers a supported extension API. If Memories
  * changes its schema, this is the single place to adapt.
+ *
+ * A scope is described by "sources": storage id + path prefix inside that storage + the path the prefix
+ * has in the user's own file tree ("virtual"), so files of shared folders can be shown with the path the
+ * user knows.
+ *
+ * @psalm-type Source = array{storage:int,prefix:string,virtual:string}
+ * @psalm-type Scope = array{mode:string,storage:int,paths:list<string>,sources:list<Source>,shared:int}
  */
 final class MemoriesExifRepository {
     private const BATCH = 2000;
@@ -24,26 +34,105 @@ final class MemoriesExifRepository {
         private IDBConnection $db,
         private IRootFolder $rootFolder,
         private IConfig $config,
+        private IUserMountCache $mountCache,
+        private IUserManager $userManager,
     ) {
     }
 
     /**
-     * @return array{mode:string,storage:int,paths:list<string>}
+     * @return array{mode:string,storage:int,paths:list<string>,sources:list<array{storage:int,prefix:string,virtual:string}>,shared:int}
      */
-    public function resolveScope(string $uid, string $mode): array {
+    public function resolveScope(string $uid, string $mode, bool $includeShared = true): array {
         $folder = $this->rootFolder->getUserFolder($uid);
-        $storage = $folder->getMountPoint()->getNumericStorageId();
-        if ($storage === null) {
+        $home = $folder->getMountPoint()->getNumericStorageId();
+        if ($home === null) {
             throw new \RuntimeException('Cannot resolve the numeric storage id of the user folder.');
         }
+        $home = (int)$home;
 
-        $paths = $mode !== 'all' ? $this->timelineRoots($uid) : [];
+        $roots = $mode !== 'all' ? $this->timelineRoots($uid) : [];
+        $effective = ($mode === 'all' || $roots === []) ? 'all' : 'timeline';
+
+        $sources = [];
+        if ($effective === 'all') {
+            $sources[] = ['storage' => $home, 'prefix' => 'files', 'virtual' => ''];
+        } else {
+            foreach ($roots as $r) {
+                $sources[] = ['storage' => $home, 'prefix' => 'files/' . $r, 'virtual' => $r];
+            }
+        }
+
+        $shared = 0;
+        if ($includeShared) {
+            try {
+                foreach ($this->sharedSources($uid, $home, $effective === 'all' ? [] : $roots) as $src) {
+                    $sources[] = $src;
+                    $shared++;
+                }
+            } catch (\Throwable) {
+                // shared folders / external storage are optional: never fail the whole analysis because of them
+            }
+        }
 
         return [
-            'mode' => ($mode === 'all' || $paths === []) ? 'all' : 'timeline',
-            'storage' => (int)$storage,
-            'paths' => array_map('strval', $paths),
+            'mode' => $effective,
+            'storage' => $home,
+            'paths' => array_map('strval', $roots),
+            'sources' => $sources,
+            'shared' => $shared,
         ];
+    }
+
+    /**
+     * Mounts inside the user's file tree that live in other storages (shares, external storage, group folders),
+     * narrowed to the Memories root folder(s) when given.
+     *
+     * @param list<string> $roots
+     * @return list<array{storage:int,prefix:string,virtual:string}>
+     */
+    private function sharedSources(string $uid, int $home, array $roots): array {
+        $user = $this->userManager->get($uid);
+        if ($user === null) {
+            return [];
+        }
+        $base = '/' . $uid . '/files/';
+        $out = [];
+        $seen = [];
+        foreach ($this->mountCache->getMountsForUser($user) as $mount) {
+            $mountPoint = $mount->getMountPoint();
+            if (!str_starts_with($mountPoint, $base)) {
+                continue;
+            }
+            $virtual = trim(substr($mountPoint, strlen($base)), '/');
+            $storage = (int)$mount->getStorageId();
+            if ($virtual === '' || $storage === $home) {
+                continue;
+            }
+            $internal = trim($mount->getRootInternalPath(), '/');
+
+            $candidates = [];
+            if ($roots === []) {
+                $candidates[] = [$internal, $virtual];
+            } else {
+                foreach ($roots as $r) {
+                    if ($virtual === $r || str_starts_with($virtual, $r . '/')) {
+                        $candidates[] = [$internal, $virtual];          // mount lies inside the Memories root
+                    } elseif (str_starts_with($r, $virtual . '/')) {
+                        $sub = substr($r, strlen($virtual) + 1);          // Memories root lies inside the mount
+                        $candidates[] = [$internal === '' ? $sub : $internal . '/' . $sub, $r];
+                    }
+                }
+            }
+            foreach ($candidates as [$prefix, $v]) {
+                $key = $storage . '|' . $prefix;
+                if (isset($seen[$key])) {
+                    continue;
+                }
+                $seen[$key] = true;
+                $out[] = ['storage' => $storage, 'prefix' => $prefix, 'virtual' => $v];
+            }
+        }
+        return $out;
     }
 
     /**
@@ -64,55 +153,59 @@ final class MemoriesExifRepository {
     }
 
     /**
-     * Photos with their EXIF JSON and path.
+     * Photos with their EXIF JSON, path and storage.
      *
-     * @param array{mode:string,storage:int,paths:list<string>} $scope
-     * @return \Generator<int,array{fileid:mixed,datetaken:mixed,epoch:mixed,exif:mixed,path:mixed}>
+     * @param array{mode:string,storage:int,paths:list<string>,sources:list<array{storage:int,prefix:string,virtual:string}>,shared:int} $scope
+     * @return \Generator<int,array<string,mixed>>
      */
     public function iterate(array $scope): \Generator {
-        yield from $this->stream($scope, ['m.fileid', 'm.datetaken', 'm.epoch', 'm.exif', 'f.path'], true);
+        yield from $this->stream($scope, ['m.fileid', 'm.datetaken', 'm.epoch', 'm.exif', 'f.path', 'f.storage'], true);
     }
 
     /**
-     * Only file id and path of every indexed photo (cheap; used to pair RAW and JPEG files).
+     * Only file id, path and storage of every indexed photo (cheap; used to pair RAW and JPEG files).
      *
-     * @param array{mode:string,storage:int,paths:list<string>} $scope
-     * @return \Generator<int,array{fileid:mixed,path:mixed}>
+     * @param array{mode:string,storage:int,paths:list<string>,sources:list<array{storage:int,prefix:string,virtual:string}>,shared:int} $scope
+     * @return \Generator<int,array<string,mixed>>
      */
     public function listPaths(array $scope): \Generator {
-        yield from $this->stream($scope, ['m.fileid', 'f.path'], false);
+        yield from $this->stream($scope, ['m.fileid', 'f.path', 'f.storage'], false);
     }
 
     /**
-     * @param array{mode:string,storage:int,paths:list<string>} $scope
+     * @param array{mode:string,storage:int,paths:list<string>,sources:list<array{storage:int,prefix:string,virtual:string}>,shared:int} $scope
      * @param list<string> $columns
      * @return \Generator<int,array<string,mixed>>
      */
     private function stream(array $scope, array $columns, bool $needExif): \Generator {
+        if ($scope['sources'] === []) {
+            return;
+        }
         $last = 0;
         while (true) {
             $qb = $this->db->getQueryBuilder();
+
+            $or = [];
+            foreach ($scope['sources'] as $src) {
+                $cond = [$qb->expr()->eq('f.storage', $qb->createNamedParameter($src['storage'], IQueryBuilder::PARAM_INT))];
+                if ($src['prefix'] !== '') {
+                    $cond[] = $qb->expr()->orX(
+                        $qb->expr()->eq('f.path', $qb->createNamedParameter($src['prefix'])),
+                        $qb->expr()->like('f.path', $qb->createNamedParameter($this->db->escapeLikeParameter($src['prefix']) . '/%')),
+                    );
+                }
+                $or[] = $qb->expr()->andX(...$cond);
+            }
+
             $qb->select(...$columns)
                 ->from('memories', 'm')
                 ->innerJoin('m', 'filecache', 'f', $qb->expr()->eq('f.fileid', 'm.fileid'))
-                ->where($qb->expr()->eq('f.storage', $qb->createNamedParameter($scope['storage'], IQueryBuilder::PARAM_INT)))
-                ->andWhere($qb->expr()->eq('m.isvideo', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
+                ->where($qb->expr()->eq('m.isvideo', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
                 ->andWhere($qb->expr()->gt('m.fileid', $qb->createNamedParameter($last, IQueryBuilder::PARAM_INT)))
-                ->andWhere($qb->expr()->like('f.path', $qb->createNamedParameter('files/%')));
+                ->andWhere($qb->expr()->orX(...$or));
 
             if ($needExif) {
                 $qb->andWhere($qb->expr()->isNotNull('m.exif'));
-            }
-
-            if ($scope['mode'] === 'timeline' && $scope['paths'] !== []) {
-                $or = [];
-                foreach ($scope['paths'] as $p) {
-                    $or[] = $qb->expr()->like(
-                        'f.path',
-                        $qb->createNamedParameter('files/' . $this->db->escapeLikeParameter($p) . '/%'),
-                    );
-                }
-                $qb->andWhere($qb->expr()->orX(...$or));
             }
 
             $qb->orderBy('m.fileid', 'ASC')->setMaxResults(self::BATCH);

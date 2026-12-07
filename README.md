@@ -3,7 +3,7 @@
 A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/memories) with advanced photography analytics and metadata tools.
 
 **App ID:** `memories_power_tools`  
-**Current version:** `0.7.3` (Equipment & Statistics)  
+**Current version:** `0.8.0` (Equipment & Statistics)  
 **License:** AGPL-3.0-or-later
 
 ## Current state
@@ -70,7 +70,7 @@ Returns `meta`, `gear` (always for the whole scope) and `stats` (for the filtere
 
 ## Known limits
 
-- Only the user's own storage is analysed (no files shared from other users, no external storage mounts outside the home storage).
+- Shared folders, external storage and group folders are included when "Include shared folders and external storage" is on; only photos that Memories has indexed are found, and the mount must be known to the Nextcloud mount cache.
 - Timeline folders are read from the Memories user setting `timelinePath` (default `Photos`); switch scope to "All my files" if that does not match your setup.
 - Photographic values depend on what Memories stores in its `exif` JSON (Make, Model, LensModel, FocalLength, FNumber, ISO, ExposureTime, ...). Photos missing a field are simply left out of that chart; the coverage ("n of N photos") is shown per chart.
 - Body names are normalised (e.g. `E-M1MarkII` -> `Olympus E-M1 Mark II`, common Sony `ILCE-*`/`DSC-RX100*` codes -> marketing names). Extend `ExifNormalizer::MODEL_ALIASES` for more.

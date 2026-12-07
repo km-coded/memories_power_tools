@@ -48,6 +48,7 @@ class SettingsController extends Controller {
         string $memoriesRoot = '',
         string $rawMode = 'separate',
         string $editedMode = 'off',
+        bool $includeShared = true,
     ): JSONResponse {
         $user = $this->userSession->getUser();
         if ($user === null) {
@@ -65,6 +66,7 @@ class SettingsController extends Controller {
             memoriesRoot: $memoriesRoot,
             rawMode: $rawMode,
             editedMode: $editedMode,
+            includeShared: $includeShared,
         );
         $this->settings->save($user->getUID(), $settings);
         return new JSONResponse($settings->toArray());

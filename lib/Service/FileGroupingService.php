@@ -39,7 +39,7 @@ final class FileGroupingService {
         foreach ($this->repository->listPaths($scope) as $row) {
             $path = (string)$row['path'];
             $slash = strrpos($path, '/');
-            $dir = $slash === false ? '' : mb_strtolower(substr($path, 0, $slash));
+            $dir = (string)$row['storage'] . ':' . ($slash === false ? '' : mb_strtolower(substr($path, 0, $slash)));
             $file = $slash === false ? $path : substr($path, $slash + 1);
             $dot = strrpos($file, '.');
             if ($dot === false || $dot === 0) {

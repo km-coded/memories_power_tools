@@ -24,7 +24,7 @@ final class DiagnosticsService {
     /** @return array<string,mixed> */
     public function run(string $uid, string $scopeMode): array {
         $settings = $this->settingsService->get($uid);
-        $scope = $this->repository->resolveScope($uid, $scopeMode);
+        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared);
 
         $makes = [];
         $scanned = 0;
