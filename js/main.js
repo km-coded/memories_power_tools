@@ -629,7 +629,7 @@
                 var full = String(it.path || '').split('/');
                 var rel = String(it.rel !== undefined ? it.rel : it.path || '').split('/');
                 var enc = function (a) { return a.map(encodeURIComponent).join('/'); };
-                var tpl = st.memoriesLink || '{memories}/folders/{folder}#v/{dayid}/{id}';
+                var tpl = st.memoriesLink || '{memories}/folders/{folder}';
                 var folder = enc(rel.slice(0, -1));
                 if (folder === '') { tpl = tpl.split('/{folder}').join(''); }   // photo sits directly in the root
                 var noFolderId = tpl.indexOf('{folderid}') !== -1 && !it.folder_id;
@@ -648,7 +648,7 @@
                     name: encodeURIComponent(full[full.length - 1] || ''),
                     id: encodeURIComponent(it.id),
                 });
-                if (/^(\/|https?:\/\/)/.test(url)) { return { url: url, label: 'Open in Memories' }; }
+                if (/^(\/|https?:\/\/)/.test(url)) { return { url: url, label: 'Open folder in Memories' }; }
             }
             return { url: fileUrl(it.id), label: 'Open in Files' };
         }
@@ -836,7 +836,7 @@
             return card('Photo viewer', 'enlarged photo in the Photos tab', h('div', { class: 'mpt-stack' }, [
                 h('div', { class: 'mpt-filters' }, [
                     draftSelect('EXIF line', 'lightboxInfo', [['below', 'Below the photo'], ['above', 'Above the photo'], ['off', 'Off']]),
-                    draftSelect('Open photos in', 'openWith', [['files', 'Files'], ['memories', 'Memories']]),
+                    draftSelect('Open photos in', 'openWith', [['files', 'Files (opens the photo)'], ['memories', 'Memories (opens the folder)']]),
                 ]),
                 h('div', { class: 'mpt-fields' }, [
                     fieldCheckbox('Camera', 'camera'), fieldCheckbox('Lens', 'lens'), fieldCheckbox('Focal length', 'focal'),
@@ -846,7 +846,7 @@
                 h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories root folder' }), root]),
                 h('p', { class: 'mpt-meta', text: 'Memories shows folders relative to its root folder (e.g. BILDER), so this part is cut from the path. Leave empty to use the root set in Memories; enter it here if the detection is wrong.' + detected }),
                 h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories link template' }), link]),
-                h('p', { class: 'mpt-meta', text: 'Used for "Open in Memories". Placeholders: {memories} = Memories app URL, {id} = file id, {folder} / {path} = folder / path of the photo relative to the Memories root, {fullfolder} / {fullpath} = including the root folder, {dayid} = the Memories day id of the photo (days since 1970-01-01 of the date taken, as stored in the Memories index; {dayid-10} / {dayid+3} shift it by that many days), {folderid} = id of the containing folder (oc_filecache.parent), {name} = file name. If Memories only opens the folder and not the photo, adjust this template.' }),
+                h('p', { class: 'mpt-meta', text: 'Used for "Open folder in Memories" (a link to the single photo cannot be built reliably, so only the folder is opened; use Files to open the photo itself). Placeholders: {memories} = Memories app URL, {id} = file id, {folder} / {path} = folder / path of the photo relative to the Memories root, {fullfolder} / {fullpath} = including the root folder, {dayid} = the Memories day id of the photo (days since 1970-01-01 of the date taken, as stored in the Memories index; {dayid-10} / {dayid+3} shift it by that many days), {folderid} = id of the containing folder (oc_filecache.parent), {name} = file name. ' }),
             ]));
         }
 

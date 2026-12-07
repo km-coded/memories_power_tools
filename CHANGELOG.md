@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.3 - Unreleased
+
+- "Open in Memories" is now "Open folder in Memories": it opens the photo's folder only. A link to the single photo could not be built reliably, because the day id in Memories' own links differs from `oc_memories.dayid` by varying amounts. "Open in Files" still opens the photo itself.
+- New default link template `{memories}/folders/{folder}`; stored templates from 0.5.x - 0.7.x are replaced automatically. The placeholders `{dayid}`, `{dayid-10}`, `{folderid}` etc. remain available for custom templates.
+
 ## 0.7.2 - Unreleased
 
 - Memories link template accepts a shifted day id: `{dayid-10}` / `{dayid+3}`. Background: on one install the link that Memories itself shows uses a day id 10 lower than `oc_memories.dayid` for the same file (20758 vs 20768); the cause is unknown, so the shift can be tried without changing code.

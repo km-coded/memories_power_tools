@@ -13,12 +13,13 @@ final class UserSettings {
     /** fields of the EXIF line in the photo viewer, in display order */
     public const INFO_FIELDS = ['camera', 'lens', 'focal', 'aperture', 'shutter', 'iso', 'date'];
     public const DEFAULT_INFO_FIELDS = ['camera', 'lens', 'focal', 'aperture', 'shutter', 'iso'];
-    /** Memories opens a photo via #v/<day id of the photo>/<file id> (day id = memories.dayid, days since 1970-01-01 of the date taken) */
-    public const DEFAULT_MEMORIES_LINK = '{memories}/folders/{folder}#v/{dayid}/{id}';
+    /** Opens the folder of the photo in Memories. A link to the single photo cannot be built reliably (the day id in Memories' links does not match the index). */
+    public const DEFAULT_MEMORIES_LINK = '{memories}/folders/{folder}';
     /** defaults of earlier versions that did not open the photo; replaced by the current default */
     private const OLD_DEFAULT_MEMORIES_LINKS = [
         '{memories}/folders/{folder}#v={id}',
         '{memories}/folders/{folder}#v/{folderid}/{id}',
+        '{memories}/folders/{folder}#v/{dayid}/{id}',
     ];
 
     /** @var array<string,string> normalised raw value => display name */
