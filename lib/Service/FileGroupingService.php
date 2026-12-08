@@ -34,7 +34,11 @@ final class FileGroupingService {
 
         /** @var array<string,int> $raws dir/base => file id */
         $raws = [];
-        /** @var list<array{0:int,1:string,2:string}> $jpegs */
+        /** @var array<string,array{0:int,1:int}> $rawMeta dir/base => [epoch, storage] */
+        $rawMeta = [];
+        /** @var array<string,list<string>> $rawsByBase base name => RAW keys (any folder) */
+        $rawsByBase = [];
+        /** @var list<array{0:int,1:string,2:string,3:int,4:int}> $jpegs */
         $jpegs = [];
         foreach ($this->repository->listPaths($scope) as $row) {
             $path = (string)$row['path'];
@@ -48,14 +52,20 @@ final class FileGroupingService {
             $ext = strtolower(substr($file, $dot + 1));
             $base = mb_strtolower(substr($file, 0, $dot));
             $id = (int)$row['fileid'];
+            $epoch = (int)($row['epoch'] ?? 0);
+            $storage = (int)$row['storage'];
 
             if (in_array($ext, self::RAW_EXT, true)) {
                 $key = $dir . '/' . $base;
+                if (!isset($raws[$key])) {
+                    $rawsByBase[$base][] = $key;
+                }
                 if (!isset($raws[$key]) || $id < $raws[$key]) {
                     $raws[$key] = $id;
+                    $rawMeta[$key] = [$epoch, $storage];
                 }
             } elseif (in_array($ext, self::JPEG_EXT, true)) {
-                $jpegs[] = [$id, $dir, $base];
+                $jpegs[] = [$id, $dir, $base, $epoch, $storage];
             }
         }
         if ($raws === [] || $jpegs === []) {
@@ -66,7 +76,7 @@ final class FileGroupingService {
         $cam = [];
         /** @var array<string,list<int>> $edited */
         $edited = [];
-        foreach ($jpegs as [$id, $dir, $base]) {
+        foreach ($jpegs as [$id, $dir, $base, $epoch, $storage]) {
             $key = $dir . '/' . $base;
             if (isset($raws[$key])) {
                 if (!isset($cam[$key]) || $id < $cam[$key]) {
@@ -77,7 +87,9 @@ final class FileGroupingService {
             if (!$preferEdited) {
                 continue;
             }
-            $match = $this->matchEdited($dir, $base, $raws);
+            // 1. export lies in the RAW's folder or below; 2. anywhere else in the same storage, verified by the capture time
+            $match = $this->matchEdited($dir, $base, $raws)
+                ?? $this->matchByTime($base, $epoch, $storage, $rawsByBase, $rawMeta);
             if ($match !== null) {
                 $edited[$match][] = $id;
             }
@@ -131,12 +143,12 @@ final class FileGroupingService {
     }
 
     /**
-     * RAW key an exported JPEG belongs to: same folder or any ancestor folder, same base name or
-     * base name + separator + suffix. Deepest folder and longest name win.
+     * Base names a RAW could have for an exported JPEG: the name itself, then shortened at every separator
+     * (IMG_1-Edit-2 -> IMG_1-Edit -> IMG_1). Very short names are ignored.
      *
-     * @param array<string,int> $raws
+     * @return list<string>
      */
-    private function matchEdited(string $dir, string $base, array $raws): ?string {
+    private function nameCandidates(string $base): array {
         $candidates = [];
         $c = $base;
         while (true) {
@@ -148,6 +160,56 @@ final class FileGroupingService {
             }
             $c = $m[1];
         }
+        return $candidates;
+    }
+
+    /**
+     * Exports that do not lie below their RAW's folder (RAWs moved into sub-folders, export folder left on the
+     * event level, ...): match by name AND capture time (within 2 s), same storage. Ambiguous matches are skipped.
+     *
+     * @param array<string,list<string>> $rawsByBase
+     * @param array<string,array{0:int,1:int}> $rawMeta
+     */
+    private function matchByTime(string $base, int $epoch, int $storage, array $rawsByBase, array $rawMeta): ?string {
+        if ($epoch <= 0) {
+            return null;
+        }
+        foreach ($this->nameCandidates($base) as $cand) {
+            $best = null;
+            $bestDiff = null;
+            $tie = false;
+            foreach ($rawsByBase[$cand] ?? [] as $key) {
+                [$rawEpoch, $rawStorage] = $rawMeta[$key];
+                if ($rawStorage !== $storage || $rawEpoch <= 0) {
+                    continue;
+                }
+                $diff = abs($rawEpoch - $epoch);
+                if ($diff > 2) {
+                    continue;
+                }
+                if ($bestDiff === null || $diff < $bestDiff) {
+                    $best = $key;
+                    $bestDiff = $diff;
+                    $tie = false;
+                } elseif ($diff === $bestDiff) {
+                    $tie = true;
+                }
+            }
+            if ($best !== null) {
+                return $tie ? null : $best;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * RAW key an exported JPEG belongs to: same folder or any ancestor folder, same base name or
+     * base name + separator + suffix. Deepest folder and longest name win.
+     *
+     * @param array<string,int> $raws
+     */
+    private function matchEdited(string $dir, string $base, array $raws): ?string {
+        $candidates = $this->nameCandidates($base);
 
         $a = $dir;
         while (true) {

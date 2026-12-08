@@ -163,13 +163,13 @@ final class MemoriesExifRepository {
     }
 
     /**
-     * Only file id, path and storage of every indexed photo (cheap; used to pair RAW and JPEG files).
+     * Only file id, path, storage and date (epoch) of every indexed photo (cheap; used to pair RAW and JPEG files).
      *
      * @param array{mode:string,storage:int,paths:list<string>,sources:list<array{storage:int,prefix:string,virtual:string}>,shared:int} $scope
      * @return \Generator<int,array<string,mixed>>
      */
     public function listPaths(array $scope): \Generator {
-        yield from $this->stream($scope, ['m.fileid', 'f.path', 'f.storage'], false);
+        yield from $this->stream($scope, ['m.fileid', 'f.path', 'f.storage', 'm.epoch'], false);
     }
 
     /**
