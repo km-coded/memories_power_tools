@@ -37,6 +37,7 @@
         var token = (document.head && document.head.dataset.requesttoken) || '';
         var urlSettings = root.dataset.urlSettings;
         var urlDiagnostics = root.dataset.urlDiagnostics;
+        var urlGrouping = root.dataset.urlGrouping;
         var urlPhotos = root.dataset.urlPhotos;
         var urlPreview = root.dataset.urlPreview;
         var urlFile = root.dataset.urlFile;
@@ -58,6 +59,7 @@
             diagLoading: false,
             diagError: null,
             drill: null,
+            group: { q: '', loading: false, error: null, data: null },
             photoSort: 'desc',
             photos: { items: [], total: null, key: null, next: 0, done: false, loading: false, error: null, seq: 0 },
             gridEl: null, statusEl: null, moreEl: null, sentinelEl: null, io: null, lb: null,
@@ -125,6 +127,24 @@
                 state.settingsError = e.message || String(e);
             }).then(function () {
                 state.savingSettings = false;
+                render();
+            });
+        }
+
+        function runGrouping() {
+            var g = state.group;
+            var q = (g.q || '').trim();
+            g.data = null;
+            if (q.length < 2) { g.error = 'Enter at least 2 characters of a file name, for example SAM_9677.'; render(); return; }
+            g.loading = true;
+            g.error = null;
+            render();
+            request(urlGrouping + '?q=' + encodeURIComponent(q) + '&scope=' + encodeURIComponent(state.filters.scope)).then(function (d) {
+                g.data = d;
+            }).catch(function (e) {
+                g.error = e.message || String(e);
+            }).then(function () {
+                g.loading = false;
                 render();
             });
         }
@@ -861,6 +881,50 @@
             ]));
         }
 
+        function renderGrouping() {
+            var g = state.group;
+            if (g.loading) { return h('p', { class: 'mpt-empty', text: 'Checking…' }); }
+            if (g.error) { return h('p', { class: 'mpt-error-text', text: g.error }); }
+            if (!g.data) { return null; }
+            var d = g.data;
+            if (!d.files.length) {
+                return h('p', { class: 'mpt-empty', text: 'No file with that name exists in the file cache of your storages.' });
+            }
+            return h('div', {}, [
+                h('p', { class: 'mpt-meta', text: 'RAW & JPEG: ' + d.settings.rawMode + ' · edited exports: ' + d.settings.editedMode + ' · scope: ' + d.scope.mode + (d.scope.paths.length ? ' (' + d.scope.paths.join(', ') + ')' : '') + ' · ' + fmtInt(d.hidden_files) + ' files hidden in total' }),
+                h('table', { class: 'mpt-table' }, [
+                    h('thead', {}, h('tr', {}, ['ID', 'Path', 'Type', 'In index', 'What the app does'].map(function (t) { return h('th', { text: t }); }))),
+                    h('tbody', {}, d.files.map(function (f) {
+                        return h('tr', {}, [
+                            h('td', { text: String(f.id) }),
+                            h('td', { text: f.path }),
+                            h('td', { text: f.kind }),
+                            h('td', { text: f.indexed ? 'yes' : 'no' }),
+                            h('td', { text: f.status }),
+                        ]);
+                    })),
+                ]),
+            ]);
+        }
+
+        function groupingTool() {
+            var input = h('input', {
+                type: 'text', class: 'mpt-input', spellcheck: 'false', placeholder: 'file name, e.g. SAM_9677',
+                oninput: function (e) { state.group.q = e.target.value; },
+                onkeydown: function (e) { if (e.key === 'Enter') { runGrouping(); } },
+            });
+            input.value = state.group.q || '';
+            return h('div', { class: 'mpt-stack' }, [
+                h('strong', { text: 'Check a file' }),
+                h('p', { class: 'mpt-meta', text: 'Shows for every file with that name whether Memories has indexed it (and it lies inside the scope) and what the app does with it: shown, shown with badges, or hidden behind its RAW/JPEG partner.' }),
+                h('div', { class: 'mpt-filters' }, [
+                    h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'File name' }), input]),
+                    h('button', { class: 'mpt-btn', type: 'button', text: 'Explain grouping', onclick: runGrouping }),
+                ]),
+                renderGrouping(),
+            ]);
+        }
+
         function rawCard() {
             var edited = h('input', {
                 type: 'checkbox', id: 'mpt-editedMode',
@@ -886,6 +950,7 @@
                     ]),
                 ]),
                 h('p', { class: 'mpt-meta', text: 'A RAW and a JPEG belong together when they are in the same folder and have the same file name (IMG_1.ORF + IMG_1.JPG). Statistics and the photo list then count the pair once; RAW files without a JPEG stay as they are. "JPEG & RAW" shows the JPEG and adds a RAW link in the viewer; with "RAW" the thumbnail still comes from the JPEG.' + grouped }),
+                groupingTool(),
             ]));
         }
 

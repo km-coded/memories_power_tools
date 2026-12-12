@@ -36,6 +36,7 @@ class PageController extends Controller {
             'urlMemories' => rtrim($this->routeOrFallback('memories.page.main', [], '/index.php/apps/memories'), '/'),
             'urlSettings' => $this->urlGenerator->linkToRoute('memories_power_tools.settings.show'),
             'urlDiagnostics' => $this->urlGenerator->linkToRoute('memories_power_tools.settings.diagnostics'),
+            'urlGrouping' => $this->urlGenerator->linkToRoute('memories_power_tools.settings.grouping'),
             'version' => $this->appManager->getAppVersion('memories_power_tools'),
         ]);
     }

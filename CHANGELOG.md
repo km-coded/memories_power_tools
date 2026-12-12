@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.2
+
+- Settings -> RAW & JPEG -> "Check a file": enter (part of) a file name and see every file with that name from the file cache, whether Memories has indexed it and it lies inside the scope, and what the app does with it (shown, shown with badges such as EDIT / +RAW, or hidden behind its RAW/JPEG partner). Meant to find out why a RAW, JPEG or edited export is not grouped as expected. `GET /api/grouping?q=...`.
+
 ## 0.8.1
 
 - Edited exports are also found when they no longer lie in or below the RAW's folder (e.g. RAWs moved into sub-folders while the export folder stayed on the event level): a JPEG anywhere in the same storage matches a RAW when the name fits (same name or name + separator + suffix) and the capture time is within 2 seconds. Ambiguous matches are skipped. The folder-based rule still comes first.

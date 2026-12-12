@@ -92,6 +92,34 @@ class SettingsController extends Controller {
         }
     }
 
+    /** Explains how the files with a given name are grouped (shown, hidden, badges). */
+    #[NoAdminRequired]
+    public function grouping(string $q = '', string $scope = 'timeline'): JSONResponse {
+        $user = $this->userSession->getUser();
+        if ($user === null) {
+            return $this->unauthorized();
+        }
+        $q = trim($q);
+        if (mb_strlen($q) < 2 || mb_strlen($q) > 80) {
+            return new JSONResponse(
+                ['error' => 'bad_query', 'message' => 'Enter 2 to 80 characters of a file name, e.g. SAM_9677.'],
+                Http::STATUS_BAD_REQUEST,
+            );
+        }
+        try {
+            return new JSONResponse($this->diagnostics->explainGrouping($user->getUID(), $scope === 'all' ? 'all' : 'timeline', $q));
+        } catch (\Throwable $e) {
+            $this->logger->error('memories_power_tools grouping check failed: ' . $e->getMessage(), [
+                'app' => 'memories_power_tools',
+                'exception' => $e,
+            ]);
+            return new JSONResponse(
+                ['error' => 'grouping_failed', 'message' => 'The check failed; see the Nextcloud log.'],
+                Http::STATUS_INTERNAL_SERVER_ERROR,
+            );
+        }
+    }
+
     private function unauthorized(): JSONResponse {
         return new JSONResponse(['error' => 'unauthorized', 'message' => 'Not logged in.'], Http::STATUS_UNAUTHORIZED);
     }

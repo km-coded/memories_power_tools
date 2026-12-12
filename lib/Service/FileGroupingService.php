@@ -13,11 +13,11 @@ namespace OCA\MemoriesPowerTools\Service;
  * rawMode: separate (no pairing) | jpg (one item, the JPEG) | raw (one item, the RAW) | pair (one item, JPEG + RAW link)
  */
 final class FileGroupingService {
-    private const RAW_EXT = [
+    public const RAW_EXT = [
         'orf', 'arw', 'sr2', 'srf', 'cr2', 'cr3', 'crw', 'nef', 'nrw', 'dng', 'raf', 'rw2', 'rwl',
         'pef', 'srw', '3fr', 'erf', 'kdc', 'mrw', 'x3f', 'iiq', 'fff', 'dcr', 'mef', 'mos',
     ];
-    private const JPEG_EXT = ['jpg', 'jpeg', 'jpe', 'jfif'];
+    public const JPEG_EXT = ['jpg', 'jpeg', 'jpe', 'jfif'];
 
     public function __construct(private MemoriesExifRepository $repository) {
     }

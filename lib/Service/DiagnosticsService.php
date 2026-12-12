@@ -3,6 +3,9 @@ declare(strict_types=1);
 
 namespace OCA\MemoriesPowerTools\Service;
 
+use OCP\DB\QueryBuilder\IQueryBuilder;
+use OCP\IDBConnection;
+
 /**
  * Shows which lens-related EXIF fields Memories actually stored, per make, and how many photos
  * end up without a recognised lens. Meant to answer "why is my lens not detected?".
@@ -18,7 +21,88 @@ final class DiagnosticsService {
         private MemoriesExifRepository $repository,
         private ExifNormalizer $normalizer,
         private SettingsService $settingsService,
+        private FileGroupingService $grouping,
+        private IDBConnection $db,
     ) {
+    }
+
+    /**
+     * Explains what the app does with the files whose name contains $query: which are in the Memories index
+     * (and inside the scope), and whether each one is shown, shown with badges or hidden behind a partner.
+     *
+     * @return array<string,mixed>
+     */
+    public function explainGrouping(string $uid, string $scopeMode, string $query): array {
+        $q = mb_strtolower(trim($query));
+        $settings = $this->settingsService->get($uid);
+        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared);
+        $groups = $this->grouping->build($scope, $settings);
+
+        // files the app can see (indexed by Memories and inside the scope)
+        $indexed = [];
+        foreach ($this->repository->listPaths($scope) as $row) {
+            $path = (string)$row['path'];
+            $slash = strrpos($path, '/');
+            $name = $slash === false ? $path : substr($path, $slash + 1);
+            if (str_contains(mb_strtolower($name), $q)) {
+                $indexed[(int)$row['fileid']] = true;
+                if (count($indexed) >= 80) {
+                    break;
+                }
+            }
+        }
+
+        // everything the file cache knows with that name, so missing files can be told apart
+        $storages = array_values(array_unique(array_map(static fn (array $s): int => $s['storage'], $scope['sources'])));
+        $qb = $this->db->getQueryBuilder();
+        $qb->select('fileid', 'name', 'path', 'storage')
+            ->from('filecache')
+            ->where($qb->expr()->in('storage', $qb->createNamedParameter($storages, IQueryBuilder::PARAM_INT_ARRAY)))
+            ->andWhere($qb->expr()->iLike('name', $qb->createNamedParameter('%' . $this->db->escapeLikeParameter($q) . '%')))
+            ->orderBy('path', 'ASC')
+            ->setMaxResults(80);
+
+        $files = [];
+        $result = $qb->executeQuery();
+        while (($row = $result->fetch()) !== false) {
+            $id = (int)$row['fileid'];
+            $name = mb_scrub((string)$row['name']);
+            $ext = strtolower((string)pathinfo($name, PATHINFO_EXTENSION));
+            $kind = in_array($ext, FileGroupingService::RAW_EXT, true) ? 'RAW'
+                : (in_array($ext, FileGroupingService::JPEG_EXT, true) ? 'JPEG' : 'other');
+
+            if (!isset($indexed[$id])) {
+                $status = $kind === 'other'
+                    ? 'not a photo for the app'
+                    : 'not in the Memories index, or outside the scope';
+                $badges = [];
+            } elseif ($groups->isHidden($id)) {
+                $status = 'hidden: its RAW/JPEG partner is shown instead';
+                $badges = [];
+            } else {
+                $badges = $groups->badges($id);
+                $status = $badges === [] ? 'shown' : 'shown with ' . implode(' ', $badges);
+            }
+            $files[] = [
+                'id' => $id,
+                'path' => mb_scrub((string)preg_replace('#^files/#', '', (string)$row['path'])),
+                'kind' => $kind,
+                'indexed' => isset($indexed[$id]),
+                'status' => $status,
+            ];
+        }
+        $result->closeCursor();
+
+        return [
+            'settings' => [
+                'rawMode' => $settings->rawMode,
+                'editedMode' => $settings->editedMode,
+                'includeShared' => $settings->includeShared,
+            ],
+            'scope' => ['mode' => $scope['mode'], 'paths' => $scope['paths'], 'shared' => $scope['shared']],
+            'hidden_files' => $groups->hiddenCount(),
+            'files' => $files,
+        ];
     }
 
     /** @return array<string,mixed> */
