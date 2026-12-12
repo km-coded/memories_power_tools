@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.3
+
+- Floating "back to top" button (bottom right) that appears after scrolling down and scrolls the page smoothly back to the top.
+
 ## 0.8.2
 
 - Settings -> RAW & JPEG -> "Check a file": enter (part of) a file name and see every file with that name from the file cache, whether Memories has indexed it and it lies inside the scope, and what the app does with it (shown, shown with badges such as EDIT / +RAW, or hidden behind its RAW/JPEG partner). Meant to find out why a RAW, JPEG or edited export is not grouped as expected. `GET /api/grouping?q=...`.

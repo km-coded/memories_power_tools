@@ -1047,6 +1047,35 @@
             root.replaceChildren.apply(root, nodes);
         }
 
+        // ---------- floating "back to top" button ----------
+
+        function setupToTop() {
+            var box = (typeof root.closest === 'function' && root.closest('.mpt-app-content')) || document.getElementById('app-content');
+            var hasWindow = typeof window !== 'undefined';
+            var btn = h('button', {
+                type: 'button', class: 'mpt-to-top', 'aria-label': 'Back to top', title: 'Back to top', text: '↑',
+                onclick: function () {
+                    if (box) {
+                        if (typeof box.scrollTo === 'function') { box.scrollTo({ top: 0, behavior: 'smooth' }); } else { box.scrollTop = 0; }
+                    }
+                    if (hasWindow && typeof window.scrollTo === 'function') { window.scrollTo({ top: 0, behavior: 'smooth' }); }
+                },
+            });
+            var shown = false;
+            function update() {
+                var y = Math.max((box && box.scrollTop) || 0, hasWindow ? (window.pageYOffset || 0) : 0);
+                var want = y > 400;
+                if (want !== shown) {
+                    shown = want;
+                    btn.className = 'mpt-to-top' + (want ? ' visible' : '');
+                }
+            }
+            if (box) { box.addEventListener('scroll', update, { passive: true }); }
+            if (hasWindow) { window.addEventListener('scroll', update, { passive: true }); }
+            document.body.append(btn);
+        }
+
+        setupToTop();
         render();
         loadSettings();
         load(false);
