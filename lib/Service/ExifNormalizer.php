@@ -81,7 +81,7 @@ final class ExifNormalizer {
             ? UserSettings::MERGED_OLYMPUS
             : $brand;
 
-        $lens = $this->lens($exif, $brand, $settings);
+        $lens = $this->lens($exif, $brand);
 
         $aperture = $this->number($exif['FNumber'] ?? $exif['Aperture'] ?? null);
         if ($aperture === null) {
@@ -198,7 +198,7 @@ final class ExifNormalizer {
         return ($n !== null && $n >= 6 && $n <= 4000000) ? (int)round($n) : null;
     }
 
-    private function lens(array $exif, string $brand, UserSettings $settings): ?string {
+    private function lens(array $exif, string $brand): ?string {
         $candidates = [];
         foreach (self::LENS_KEYS as $key) {
             $v = $this->str($exif[$key] ?? null);
@@ -207,20 +207,13 @@ final class ExifNormalizer {
             }
         }
 
-        // 1. user alias table wins (raw name or lens code => display name)
-        foreach ($candidates as $c) {
-            $alias = $settings->lensAlias($c);
-            if ($alias !== null) {
-                return $alias;
-            }
-        }
-        // 2. a real lens name
+        // 1. a real lens name
         foreach ($candidates as $c) {
             if (!$this->isJunkLens($c) && !$this->isLensCode($c) && !$this->isSpecOnly($c)) {
                 return $c;
             }
         }
-        // 3. Olympus-style numeric lens type ("0 22 10"): keep it distinct, add the spec when known
+        // 2. Olympus-style numeric lens type ("0 22 10"): keep it distinct, add the spec when known
         $spec = $this->equipmentSpec($exif) ?? $this->describeLensInfo($exif['LensInfo'] ?? null);
         foreach ($candidates as $c) {
             if ($this->isLensCode($c) && $c !== '0 0 0') {
@@ -229,7 +222,7 @@ final class ExifNormalizer {
                     : trim($brand . ' lens code ' . $c);
             }
         }
-        // 4. last resort: only a spec is known (bare "12.0 - 40.0 mm", Olympus Equipment fields, LensInfo)
+        // 3. last resort: only a spec is known (bare "12.0 - 40.0 mm", Olympus Equipment fields, LensInfo)
         foreach ($candidates as $c) {
             if ($this->isSpecOnly($c)) {
                 return trim($brand . ' ' . $c);

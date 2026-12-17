@@ -14,6 +14,8 @@ final class DiagnosticsService {
     private const MAX_ROWS = 30000;
     private const SAMPLES = 3;
     private const TOP_KEYS = 60;
+    /** examples of photos without a recognised lens per make */
+    private const EXAMPLES = 8;
     /** Olympus Equipment fields that describe the lens when no lens name is written (e.g. E-410) */
     private const SPEC_KEYS = ['MinFocalLength', 'MaxFocalLength', 'MaxApertureAtMinFocal', 'MaxApertureAtMaxFocal', 'MaxAperture'];
 
@@ -112,6 +114,7 @@ final class DiagnosticsService {
 
         $makes = [];
         $scanned = 0;
+        $withIndex = 0;
         $truncated = false;
 
         foreach ($this->repository->iterate($scope) as $row) {
@@ -128,12 +131,25 @@ final class DiagnosticsService {
             }
             $scanned++;
 
+            $memoriesLens = isset($exif['LensModel']) ? $this->sample($exif['LensModel']) : null;
+            $indexJson = is_string($row['x_data'] ?? null) && $row['x_data'] !== '' && $row['x_data'] !== '{}' ? $row['x_data'] : null;
+            if ($indexJson !== null) {
+                $withIndex++;
+            }
             $exif = $this->repository->enrich($exif, $row['x_data'] ?? null);
             $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
             $mk = $shot->make ?? 'Unknown make';
-            $makes[$mk] ??= ['photos' => 0, 'recognized' => 0, 'missing' => 0, 'lens_keys' => [], 'keys' => []];
+            $makes[$mk] ??= ['photos' => 0, 'recognized' => 0, 'missing' => 0, 'lens_keys' => [], 'keys' => [], 'examples' => []];
             $makes[$mk]['photos']++;
             $makes[$mk][$shot->lens === null ? 'missing' : 'recognized']++;
+            if ($shot->lens === null && count($makes[$mk]['examples']) < self::EXAMPLES) {
+                $makes[$mk]['examples'][] = [
+                    'id' => (int)$row['fileid'],
+                    'path' => mb_scrub((string)preg_replace('#^files/#', '', (string)($row['path'] ?? ''))),
+                    'memories_lens' => $memoriesLens,
+                    'index' => $indexJson !== null ? mb_substr(mb_scrub($indexJson), 0, 300) : null,
+                ];
+            }
 
             foreach ($exif as $k => $v) {
                 $k = (string)$k;
@@ -173,11 +189,12 @@ final class DiagnosticsService {
                 'missing' => $m['missing'],
                 'lens_keys' => $lensKeys,
                 'top_keys' => $top,
+                'examples' => $m['examples'],
             ];
         }
         usort($out, static fn (array $a, array $b): int => $b['photos'] <=> $a['photos']);
 
-        return ['scanned' => $scanned, 'truncated' => $truncated, 'makes' => $out];
+        return ['scanned' => $scanned, 'with_index' => $withIndex, 'truncated' => $truncated, 'makes' => $out];
     }
 
     private function sample(mixed $v): string {

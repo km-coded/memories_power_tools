@@ -100,7 +100,6 @@
                     mergeOlympusOm: !!d.mergeOlympusOm,
                     excludeSmartphones: !!d.excludeSmartphones,
                     excludeActionCams: !!d.excludeActionCams,
-                    lensAliases: d.lensAliases || '',
                     lightboxInfo: d.lightboxInfo || 'below',
                     infoFields: d.infoFields || [],
                     openWith: d.openWith || 'files',
@@ -114,7 +113,7 @@
             }).then(function (st) {
                 var before = state.settings || {};
                 if (before.mergeOlympusOm !== st.mergeOlympusOm || before.excludeSmartphones !== st.excludeSmartphones
-                    || before.excludeActionCams !== st.excludeActionCams || before.lensAliases !== st.lensAliases
+                    || before.excludeActionCams !== st.excludeActionCams
                     || before.rawMode !== st.rawMode || before.editedMode !== st.editedMode
                     || before.includeShared !== st.includeShared || before.useExifIndex !== st.useExifIndex) {
                     state.photos.key = null;
@@ -813,7 +812,7 @@
             if (!state.diag) { return null; }
             var d = state.diag;
             return h('div', { class: 'mpt-stack' }, [
-                h('p', { class: 'mpt-meta', text: fmtInt(d.scanned) + ' photos scanned' + (d.truncated ? ' (limit reached, partial)' : '') }),
+                h('p', { class: 'mpt-meta', text: fmtInt(d.scanned) + ' photos scanned, ' + fmtInt(d.with_index || 0) + ' with EXIF index data' + (d.truncated ? ' (limit reached, partial)' : '') }),
             ].concat(d.makes.map(function (m) {
                 var keyRows = m.lens_keys.length
                     ? h('table', { class: 'mpt-table' }, [
@@ -827,7 +826,24 @@
                         })),
                     ])
                     : h('p', { class: 'mpt-empty', text: 'No lens-related key at all in the stored EXIF of these photos.' });
+                var examples = (m.examples && m.examples.length)
+                    ? h('div', {}, [
+                        h('p', { class: 'mpt-meta', text: 'Examples of photos without a recognised lens (what Memories and the EXIF index contain for them):' }),
+                        h('table', { class: 'mpt-table' }, [
+                            h('thead', {}, h('tr', {}, ['ID', 'Path', 'Memories LensModel', 'EXIF index data'].map(function (t) { return h('th', { text: t }); }))),
+                            h('tbody', {}, m.examples.map(function (x) {
+                                return h('tr', {}, [
+                                    h('td', { text: String(x.id) }),
+                                    h('td', { text: x.path }),
+                                    h('td', { text: x.memories_lens || '–' }),
+                                    h('td', { text: x.index || '–' }),
+                                ]);
+                            })),
+                        ]),
+                    ])
+                    : null;
                 return card(m.make, fmtInt(m.photos) + ' photos · lens found ' + fmtInt(m.recognized) + ' · missing ' + fmtInt(m.missing), h('div', {}, [
+                    examples,
                     keyRows,
                     h('details', { class: 'mpt-details' }, [
                         h('summary', { text: 'All stored EXIF keys (top ' + m.top_keys.length + ')' }),
@@ -1016,18 +1032,6 @@
                     checkbox('Hide smartphones & tablets', dev ? devHint(dev.smartphone) : 'Detected by make/model (Apple, Google, Samsung SM-*, Xiaomi, Huawei, Sony Xperia, …) and "back/front camera" lens names.', 'excludeSmartphones'),
                     checkbox('Hide action cams & drones', dev ? devHint(dev.action) : 'GoPro, DJI, Insta360, Garmin, Akaso, SJCAM, Sony FDR-X/HDR-AS, …', 'excludeActionCams'),
                 ])),
-                card('Lens names', 'optional', h('div', {}, [
-                    h('p', { class: 'mpt-meta', text: 'One rule per line: raw EXIF value = display name. The raw value can be a lens name or a numeric lens code (e.g. Olympus "0 22 10"). Use this to name lenses the EXIF only identifies by code, or to merge spelling variants. Lines starting with # are ignored.' }),
-                    (function () {
-                        var ta = h('textarea', {
-                            class: 'mpt-textarea', rows: '7', spellcheck: 'false',
-                            placeholder: 'OLYMPUS M.12-40mm F2.8 = M.Zuiko 12-40mm f/2.8 PRO\n0 22 10 = M.Zuiko 12-40mm f/2.8 PRO',
-                            oninput: function (e) { state.draft.lensAliases = e.target.value; state.saved = false; },
-                        });
-                        ta.value = state.draft.lensAliases || '';
-                        return ta;
-                    })(),
-                ])),
                 libraryCard(),
                 exifIndexCard(),
                 rawCard(),
@@ -1038,7 +1042,7 @@
                     state.settingsError ? h('span', { class: 'mpt-error-text', text: state.settingsError }) : null,
                 ]),
                 card('Lens diagnostics', 'why is my lens not detected?', h('div', {}, [
-                    h('p', { class: 'mpt-meta', text: 'Scans the EXIF Memories stored for your photos and lists, per make, every lens-related field with sample values and how many photos end up without a recognised lens.' }),
+                    h('p', { class: 'mpt-meta', text: 'Counts, per make, how many photos have a recognised lens (Memories data plus the EXIF index) and lists the lens-related fields with sample values. For photos that still have no lens it shows examples, so you can see why.' }),
                     h('button', { class: 'mpt-btn', type: 'button', text: 'Scan lens fields', onclick: runDiagnostics }),
                     renderDiagnostics(),
                 ])),

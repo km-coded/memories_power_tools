@@ -7,7 +7,6 @@ namespace OCA\MemoriesPowerTools\Service;
  * Per-user options. Immutable; all free-form values are sanitised in the constructor.
  */
 final class UserSettings {
-    public const LENS_ALIASES_MAX = 20000;
     public const MERGED_OLYMPUS = 'Olympus / OM System';
 
     /** fields of the EXIF line in the photo viewer, in display order */
@@ -21,9 +20,6 @@ final class UserSettings {
         '{memories}/folders/{folder}#v/{folderid}/{id}',
         '{memories}/folders/{folder}#v/{dayid}/{id}',
     ];
-
-    /** @var array<string,string> normalised raw value => display name */
-    private array $aliasMap;
 
     public readonly string $lightboxInfo;
     /** @var list<string> */
@@ -41,7 +37,6 @@ final class UserSettings {
         public readonly bool $mergeOlympusOm = true,
         public readonly bool $excludeSmartphones = false,
         public readonly bool $excludeActionCams = false,
-        public readonly string $lensAliases = '',
         public readonly bool $includeShared = true,
         public readonly bool $useExifIndex = true,
         string $lightboxInfo = 'below',
@@ -52,8 +47,6 @@ final class UserSettings {
         string $rawMode = 'separate',
         string $editedMode = 'off',
     ) {
-        $this->aliasMap = self::parseAliases($lensAliases);
-
         $this->lightboxInfo = in_array($lightboxInfo, ['off', 'below', 'above'], true) ? $lightboxInfo : 'below';
         $this->infoFields = array_values(array_filter(
             self::INFO_FIELDS,
@@ -78,11 +71,6 @@ final class UserSettings {
         $this->memoriesRoot = ($root !== '' && mb_strlen($root) <= 200 && !preg_match('~(^|/)\.\.(/|$)~', $root)) ? $root : '';
     }
 
-    /** Display name for a raw lens value (name or lens code) or null. */
-    public function lensAlias(string $raw): ?string {
-        return $this->aliasMap[self::aliasKey($raw)] ?? null;
-    }
-
     /**
      * Only the options that change which photos / values are analysed (used for cache keys).
      *
@@ -93,7 +81,6 @@ final class UserSettings {
             'mergeOlympusOm' => $this->mergeOlympusOm,
             'excludeSmartphones' => $this->excludeSmartphones,
             'excludeActionCams' => $this->excludeActionCams,
-            'lensAliases' => $this->lensAliases,
             'includeShared' => $this->includeShared,
             'useExifIndex' => $this->useExifIndex,
             'rawMode' => $this->rawMode,
@@ -104,41 +91,11 @@ final class UserSettings {
     /** @return array<string,mixed> */
     public function toArray(): array {
         return $this->analysisArray() + [
-            'lensAliasCount' => count($this->aliasMap),
             'lightboxInfo' => $this->lightboxInfo,
             'infoFields' => $this->infoFields,
             'openWith' => $this->openWith,
             'memoriesLink' => $this->memoriesLink,
             'memoriesRoot' => $this->memoriesRoot,
         ];
-    }
-
-    public static function aliasKey(string $s): string {
-        return mb_strtolower(trim((string)preg_replace('/\s+/u', ' ', $s)));
-    }
-
-    /**
-     * One alias per line: "raw EXIF value = display name". '#' starts a comment line.
-     *
-     * @return array<string,string>
-     */
-    private static function parseAliases(string $text): array {
-        $map = [];
-        foreach (preg_split('/\R/u', $text) ?: [] as $line) {
-            $line = trim($line);
-            if ($line === '' || $line[0] === '#') {
-                continue;
-            }
-            $pos = strpos($line, '=');
-            if ($pos === false) {
-                continue;
-            }
-            $raw = trim(substr($line, 0, $pos));
-            $name = trim(substr($line, $pos + 1));
-            if ($raw !== '' && $name !== '') {
-                $map[self::aliasKey($raw)] = mb_substr($name, 0, 120);
-            }
-        }
-        return $map;
     }
 }

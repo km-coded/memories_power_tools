@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.1
+
+- Removed the "Lens names" rules (alias table) from the settings: with the EXIF index, lens names come from the files. Stored rules are ignored.
+- Lens diagnostics: shows how many photos have data in the EXIF index and, per make, examples of photos that still have no recognised lens together with the Memories `LensModel` and the stored index data.
+
 ## 0.9.0
 
 - Optional EXIF index: new table `mpt_exif` (created by `occ upgrade`, one row per file id, matched with `oc_filecache`) holding the fields Memories does not keep: lens name / id / type, min and max focal length and aperture of the lens, 35mm equivalent and scale factor, focal plane diagonal. They are read from the files with exiftool and merged over the Memories data in statistics, equipment lists, filters and the photo viewer line. This fills in lens names of older bodies that write the lens only in the maker notes (e.g. Olympus E-410: "Olympus Zuiko Digital ED 40-150mm F4.0-5.6").

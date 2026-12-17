@@ -18,7 +18,6 @@ final class SettingsService {
             mergeOlympusOm: $this->config->getUserValue($uid, self::APP, 'merge_olympus_om', '1') === '1',
             excludeSmartphones: $this->config->getUserValue($uid, self::APP, 'exclude_smartphones', '0') === '1',
             excludeActionCams: $this->config->getUserValue($uid, self::APP, 'exclude_action_cams', '0') === '1',
-            lensAliases: $this->config->getUserValue($uid, self::APP, 'lens_aliases', ''),
             includeShared: $this->config->getUserValue($uid, self::APP, 'include_shared', '1') === '1',
             useExifIndex: $this->config->getUserValue($uid, self::APP, 'use_exif_index', '1') === '1',
             lightboxInfo: $this->config->getUserValue($uid, self::APP, 'lightbox_info', 'below'),
@@ -35,7 +34,6 @@ final class SettingsService {
         $this->config->setUserValue($uid, self::APP, 'merge_olympus_om', $s->mergeOlympusOm ? '1' : '0');
         $this->config->setUserValue($uid, self::APP, 'exclude_smartphones', $s->excludeSmartphones ? '1' : '0');
         $this->config->setUserValue($uid, self::APP, 'exclude_action_cams', $s->excludeActionCams ? '1' : '0');
-        $this->config->setUserValue($uid, self::APP, 'lens_aliases', $s->lensAliases);
         $this->config->setUserValue($uid, self::APP, 'include_shared', $s->includeShared ? '1' : '0');
         $this->config->setUserValue($uid, self::APP, 'use_exif_index', $s->useExifIndex ? '1' : '0');
         $this->config->setUserValue($uid, self::APP, 'lightbox_info', $s->lightboxInfo);
