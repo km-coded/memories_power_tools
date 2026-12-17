@@ -43,6 +43,7 @@ final class UserSettings {
         public readonly bool $excludeActionCams = false,
         public readonly string $lensAliases = '',
         public readonly bool $includeShared = true,
+        public readonly bool $useExifIndex = true,
         string $lightboxInfo = 'below',
         array $infoFields = self::DEFAULT_INFO_FIELDS,
         string $openWith = 'files',
@@ -94,6 +95,7 @@ final class UserSettings {
             'excludeActionCams' => $this->excludeActionCams,
             'lensAliases' => $this->lensAliases,
             'includeShared' => $this->includeShared,
+            'useExifIndex' => $this->useExifIndex,
             'rawMode' => $this->rawMode,
             'editedMode' => $this->editedMode,
         ];

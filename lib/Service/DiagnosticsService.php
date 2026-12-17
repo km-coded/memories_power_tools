@@ -35,7 +35,7 @@ final class DiagnosticsService {
     public function explainGrouping(string $uid, string $scopeMode, string $query): array {
         $q = mb_strtolower(trim($query));
         $settings = $this->settingsService->get($uid);
-        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared);
+        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared, $settings->useExifIndex);
         $groups = $this->grouping->build($scope, $settings);
 
         // files the app can see (indexed by Memories and inside the scope)
@@ -108,7 +108,7 @@ final class DiagnosticsService {
     /** @return array<string,mixed> */
     public function run(string $uid, string $scopeMode): array {
         $settings = $this->settingsService->get($uid);
-        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared);
+        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared, $settings->useExifIndex);
 
         $makes = [];
         $scanned = 0;
@@ -128,6 +128,7 @@ final class DiagnosticsService {
             }
             $scanned++;
 
+            $exif = $this->repository->enrich($exif, $row['x_data'] ?? null);
             $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
             $mk = $shot->make ?? 'Unknown make';
             $makes[$mk] ??= ['photos' => 0, 'recognized' => 0, 'missing' => 0, 'lens_keys' => [], 'keys' => []];

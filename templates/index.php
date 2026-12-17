@@ -13,6 +13,7 @@
                  data-url-memories="<?php p($_['urlMemories']); ?>"
                  data-url-settings="<?php p($_['urlSettings']); ?>"
                  data-url-diagnostics="<?php p($_['urlDiagnostics']); ?>"
+                 data-url-exifindex="<?php p($_['urlExifIndex']); ?>"
                  data-url-grouping="<?php p($_['urlGrouping']); ?>"
                  data-version="<?php p($_['version']); ?>">
                 <h1>Memories Power Tools</h1>

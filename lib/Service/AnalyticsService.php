@@ -47,7 +47,7 @@ final class AnalyticsService {
         }
 
         $t0 = microtime(true);
-        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared);
+        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared, $settings->useExifIndex);
         $groups = $this->grouping->build($scope, $settings);
         $gear = new GearAccumulator();
         $stats = new StatsAccumulator();
@@ -69,6 +69,7 @@ final class AnalyticsService {
                 continue;
             }
 
+            $exif = $this->repository->enrich($exif, $row['x_data'] ?? null);
             $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
             $devices[$shot->device]++;
             if ($shot->device === DeviceClassifier::SMARTPHONE && $settings->excludeSmartphones) {

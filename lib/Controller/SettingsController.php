@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\MemoriesPowerTools\Controller;
 
 use OCA\MemoriesPowerTools\Service\DiagnosticsService;
+use OCA\MemoriesPowerTools\Service\ExifIndexService;
 use OCA\MemoriesPowerTools\Service\SettingsService;
 use OCA\MemoriesPowerTools\Service\UserSettings;
 use OCP\AppFramework\Controller;
@@ -21,6 +22,7 @@ class SettingsController extends Controller {
         private IUserSession $userSession,
         private SettingsService $settings,
         private DiagnosticsService $diagnostics,
+        private ExifIndexService $exifIndex,
         private LoggerInterface $logger,
     ) {
         parent::__construct($appName, $request);
@@ -49,6 +51,7 @@ class SettingsController extends Controller {
         string $rawMode = 'separate',
         string $editedMode = 'off',
         bool $includeShared = true,
+        bool $useExifIndex = true,
     ): JSONResponse {
         $user = $this->userSession->getUser();
         if ($user === null) {
@@ -67,6 +70,7 @@ class SettingsController extends Controller {
             rawMode: $rawMode,
             editedMode: $editedMode,
             includeShared: $includeShared,
+            useExifIndex: $useExifIndex,
         );
         $this->settings->save($user->getUID(), $settings);
         return new JSONResponse($settings->toArray());
@@ -87,6 +91,27 @@ class SettingsController extends Controller {
             ]);
             return new JSONResponse(
                 ['error' => 'diagnostics_failed', 'message' => 'Diagnostics failed; see the Nextcloud log.'],
+                Http::STATUS_INTERNAL_SERVER_ERROR,
+            );
+        }
+    }
+
+    /** State of the optional EXIF index (table, rows, exiftool). */
+    #[NoAdminRequired]
+    public function exifIndex(): JSONResponse {
+        $user = $this->userSession->getUser();
+        if ($user === null) {
+            return $this->unauthorized();
+        }
+        try {
+            return new JSONResponse($this->exifIndex->stats());
+        } catch (\Throwable $e) {
+            $this->logger->error('memories_power_tools exif index status failed: ' . $e->getMessage(), [
+                'app' => 'memories_power_tools',
+                'exception' => $e,
+            ]);
+            return new JSONResponse(
+                ['error' => 'exif_index_failed', 'message' => 'Could not read the EXIF index state; see the Nextcloud log.'],
                 Http::STATUS_INTERNAL_SERVER_ERROR,
             );
         }

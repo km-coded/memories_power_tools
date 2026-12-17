@@ -38,6 +38,7 @@
         var urlSettings = root.dataset.urlSettings;
         var urlDiagnostics = root.dataset.urlDiagnostics;
         var urlGrouping = root.dataset.urlGrouping;
+        var urlExifIndex = root.dataset.urlExifindex;
         var urlPhotos = root.dataset.urlPhotos;
         var urlPreview = root.dataset.urlPreview;
         var urlFile = root.dataset.urlFile;
@@ -60,6 +61,7 @@
             diagError: null,
             drill: null,
             group: { q: '', loading: false, error: null, data: null },
+            exifIdx: { loading: false, error: null, data: null },
             photoSort: 'desc',
             photos: { items: [], total: null, key: null, next: 0, done: false, loading: false, error: null, seq: 0 },
             gridEl: null, statusEl: null, moreEl: null, sentinelEl: null, io: null, lb: null,
@@ -107,13 +109,14 @@
                     rawMode: d.rawMode || 'separate',
                     editedMode: d.editedMode || 'off',
                     includeShared: d.includeShared !== false,
+                    useExifIndex: d.useExifIndex !== false,
                 }),
             }).then(function (st) {
                 var before = state.settings || {};
                 if (before.mergeOlympusOm !== st.mergeOlympusOm || before.excludeSmartphones !== st.excludeSmartphones
                     || before.excludeActionCams !== st.excludeActionCams || before.lensAliases !== st.lensAliases
                     || before.rawMode !== st.rawMode || before.editedMode !== st.editedMode
-                    || before.includeShared !== st.includeShared) {
+                    || before.includeShared !== st.includeShared || before.useExifIndex !== st.useExifIndex) {
                     state.photos.key = null;
                 }
                 state.settings = st;
@@ -127,6 +130,21 @@
                 state.settingsError = e.message || String(e);
             }).then(function () {
                 state.savingSettings = false;
+                render();
+            });
+        }
+
+        function loadExifIndex() {
+            var e = state.exifIdx;
+            e.loading = true;
+            e.error = null;
+            render();
+            request(urlExifIndex).then(function (d) {
+                e.data = d;
+            }).catch(function (err) {
+                e.error = err.message || String(err);
+            }).then(function () {
+                e.loading = false;
                 render();
             });
         }
@@ -925,6 +943,34 @@
             ]);
         }
 
+        function exifIndexCard() {
+            var e = state.exifIdx, d = e.data;
+            var info = null;
+            if (e.loading) {
+                info = h('p', { class: 'mpt-empty', text: 'Checking…' });
+            } else if (e.error) {
+                info = h('p', { class: 'mpt-error-text', text: e.error });
+            } else if (d) {
+                info = h('div', {}, [
+                    h('p', { class: 'mpt-meta', text: 'Table: ' + (d.table ? 'present' : 'missing (run occ upgrade)') }),
+                    h('p', { class: 'mpt-meta', text: 'exiftool: ' + (d.exiftool ? d.exiftool + (d.exiftool_version ? ' (version ' + d.exiftool_version + ')' : '') : 'not found') }),
+                    h('p', { class: 'mpt-meta', text: 'Index: ' + fmtInt(d.rows) + ' files read, ' + fmtInt(d.with_data) + ' with data' + (d.last_indexed ? ' · last run ' + new Date(d.last_indexed).toLocaleString() : '') }),
+                ]);
+            }
+            return card('EXIF index', 'optional', h('div', { class: 'mpt-stack' }, [
+                h('div', { class: 'mpt-settings' }, [
+                    checkbox('Use the EXIF index',
+                        'Adds lens names and 35mm values that Memories does not keep (for example older Olympus bodies) from fields read straight from the files. Has no effect until the index has been built.',
+                        'useExifIndex'),
+                ]),
+                h('p', { class: 'mpt-meta', text: 'Build or update the index on the server, as the web server user (default: only photos where Memories has no lens name; local storage only):' }),
+                h('code', { class: 'mpt-code', text: 'sudo -u www-data php occ memories_power_tools:index' }),
+                h('p', { class: 'mpt-meta', text: 'Options: --mode=all (every photo, also fills the 35mm values), --scope=all (all files instead of the Memories folder), --limit=5000 (files per run), --dry-run (only count). Run it again for the next batch.' }),
+                info,
+                h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Refresh status', onclick: loadExifIndex }),
+            ]));
+        }
+
         function rawCard() {
             var edited = h('input', {
                 type: 'checkbox', id: 'mpt-editedMode',
@@ -983,6 +1029,7 @@
                     })(),
                 ])),
                 libraryCard(),
+                exifIndexCard(),
                 rawCard(),
                 viewerCard(),
                 h('div', { class: 'mpt-actions' }, [
@@ -1031,7 +1078,12 @@
                 return h('button', {
                     type: 'button', role: 'tab', class: 'mpt-tab' + (state.tab === t[0] ? ' active' : ''),
                     'aria-selected': state.tab === t[0] ? 'true' : 'false', text: t[1],
-                    onclick: function () { state.tab = t[0]; render(); if (t[0] === 'photos' && state.data) { ensurePhotos(); } },
+                    onclick: function () {
+                        state.tab = t[0];
+                        render();
+                        if (t[0] === 'photos' && state.data) { ensurePhotos(); }
+                        if (t[0] === 'settings' && !state.exifIdx.data && !state.exifIdx.loading) { loadExifIndex(); }
+                    },
                 });
             }));
 

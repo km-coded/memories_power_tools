@@ -35,7 +35,7 @@ final class PhotoSearchService {
     public function search(string $uid, ShotFilter $filter, string $scopeMode, string $sort, int $offset, int $limit): array {
         $t0 = microtime(true);
         $settings = $this->settingsService->get($uid);
-        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared);
+        $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared, $settings->useExifIndex);
 
         $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filter->toArray(), $scopeMode, $settings->analysisArray()]));
         $ids = null;
@@ -138,6 +138,7 @@ final class PhotoSearchService {
             if (!is_array($exif) || $exif === []) {
                 continue;
             }
+            $exif = $this->repository->enrich($exif, $row['x_data'] ?? null);
             $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
             if ($shot->device === DeviceClassifier::SMARTPHONE && $settings->excludeSmartphones) {
                 continue;
@@ -260,6 +261,8 @@ final class PhotoSearchService {
             ->where($qb->expr()->in('f.storage', $qb->createNamedParameter($storages, IQueryBuilder::PARAM_INT_ARRAY)))
             ->andWhere($qb->expr()->in('m.fileid', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
 
+        $indexData = $settings->useExifIndex ? $this->repository->indexData($ids) : [];
+
         $out = [];
         $result = $qb->executeQuery();
         while (($row = $result->fetch()) !== false) {
@@ -270,6 +273,7 @@ final class PhotoSearchService {
             if (!is_array($exif) || $exif === []) {
                 continue;
             }
+            $exif = $this->repository->enrich($exif, $indexData[(int)$row['fileid']] ?? null);
             $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
             $out[(int)$row['fileid']] = ['display' => $this->display($shot)];
         }

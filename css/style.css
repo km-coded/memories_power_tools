@@ -197,3 +197,5 @@
 }
 .mpt-to-top.visible { opacity: .92; transform: none; pointer-events: auto; }
 .mpt-to-top:hover { opacity: 1; }
+
+.mpt-code { display: block; padding: 8px 10px; border-radius: var(--border-radius); background: var(--color-background-dark); font-family: var(--font-monospace, monospace); font-size: 12px; overflow-x: auto; white-space: nowrap; }

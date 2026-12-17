@@ -40,9 +40,9 @@ final class MemoriesExifRepository {
     }
 
     /**
-     * @return array{mode:string,storage:int,paths:list<string>,sources:list<array{storage:int,prefix:string,virtual:string}>,shared:int}
+     * @return array{mode:string,storage:int,paths:list<string>,sources:list<array{storage:int,prefix:string,virtual:string}>,shared:int,index:bool}
      */
-    public function resolveScope(string $uid, string $mode, bool $includeShared = true): array {
+    public function resolveScope(string $uid, string $mode, bool $includeShared = true, bool $useIndex = true): array {
         $folder = $this->rootFolder->getUserFolder($uid);
         $home = $folder->getMountPoint()->getNumericStorageId();
         if ($home === null) {
@@ -80,6 +80,8 @@ final class MemoriesExifRepository {
             'paths' => array_map('strval', $roots),
             'sources' => $sources,
             'shared' => $shared,
+            // merge the optional EXIF index (table mpt_exif) into the rows, only if it exists
+            'index' => $useIndex && $this->db->tableExists(ExifIndexService::TABLE),
         ];
     }
 
@@ -159,7 +161,67 @@ final class MemoriesExifRepository {
      * @return \Generator<int,array<string,mixed>>
      */
     public function iterate(array $scope): \Generator {
-        yield from $this->stream($scope, ['m.fileid', 'm.datetaken', 'm.epoch', 'm.exif', 'f.path', 'f.storage'], true);
+        yield from $this->stream($scope, ['m.fileid', 'm.datetaken', 'm.epoch', 'm.exif', 'f.path', 'f.storage'], true, (bool)($scope['index'] ?? false));
+    }
+
+    /**
+     * Photos with what the EXIF index already knows (x_fileid, x_mtime, x_size) and the file's current mtime / size.
+     *
+     * @param array{mode:string,storage:int,paths:list<string>,sources:list<array{storage:int,prefix:string,virtual:string}>,shared:int} $scope
+     * @return \Generator<int,array<string,mixed>>
+     */
+    public function iterateForIndex(array $scope): \Generator {
+        yield from $this->stream($scope, ['m.fileid', 'm.exif', 'f.mtime', 'f.size'], false, false, true);
+    }
+
+    /**
+     * Merges fields from the optional EXIF index over the Memories EXIF (only the known enrichment keys).
+     *
+     * @param array<string,mixed> $exif
+     * @return array<string,mixed>
+     */
+    public function enrich(array $exif, mixed $json): array {
+        if (!is_string($json) || $json === '') {
+            return $exif;
+        }
+        $extra = json_decode($json, true);
+        if (!is_array($extra)) {
+            return $exif;
+        }
+        foreach (ExifIndexService::KEYS as $key) {
+            if (isset($extra[$key]) && $extra[$key] !== '') {
+                $exif[$key] = $extra[$key];
+            }
+        }
+        return $exif;
+    }
+
+    /**
+     * Index data for a few file ids (used for the EXIF line of the photo viewer).
+     *
+     * @param list<int> $ids
+     * @return array<int,string> file id => JSON
+     */
+    public function indexData(array $ids): array {
+        if ($ids === [] || !$this->db->tableExists(ExifIndexService::TABLE)) {
+            return [];
+        }
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('fileid', 'data')->from(ExifIndexService::TABLE)
+                ->where($qb->expr()->in('fileid', $qb->createNamedParameter($ids, IQueryBuilder::PARAM_INT_ARRAY)));
+            $out = [];
+            $result = $qb->executeQuery();
+            while (($row = $result->fetch()) !== false) {
+                if (is_string($row['data'])) {
+                    $out[(int)$row['fileid']] = $row['data'];
+                }
+            }
+            $result->closeCursor();
+            return $out;
+        } catch (\Throwable) {
+            return [];
+        }
     }
 
     /**
@@ -177,7 +239,7 @@ final class MemoriesExifRepository {
      * @param list<string> $columns
      * @return \Generator<int,array<string,mixed>>
      */
-    private function stream(array $scope, array $columns, bool $needExif): \Generator {
+    private function stream(array $scope, array $columns, bool $needExif, bool $joinData = false, bool $joinState = false): \Generator {
         if ($scope['sources'] === []) {
             return;
         }
@@ -203,6 +265,16 @@ final class MemoriesExifRepository {
                 ->where($qb->expr()->eq('m.isvideo', $qb->createNamedParameter(0, IQueryBuilder::PARAM_INT)))
                 ->andWhere($qb->expr()->gt('m.fileid', $qb->createNamedParameter($last, IQueryBuilder::PARAM_INT)))
                 ->andWhere($qb->expr()->orX(...$or));
+
+            if ($joinData || $joinState) {
+                $qb->leftJoin('m', ExifIndexService::TABLE, 'x', $qb->expr()->eq('x.fileid', 'm.fileid'));
+            }
+            if ($joinData) {
+                $qb->selectAlias('x.data', 'x_data');
+            }
+            if ($joinState) {
+                $qb->selectAlias('x.fileid', 'x_fileid')->selectAlias('x.mtime', 'x_mtime')->selectAlias('x.size', 'x_size');
+            }
 
             if ($needExif) {
                 $qb->andWhere($qb->expr()->isNotNull('m.exif'));

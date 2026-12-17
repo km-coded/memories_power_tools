@@ -10,6 +10,7 @@ return [
         ['name' => 'settings#show', 'url' => '/api/settings', 'verb' => 'GET'],
         ['name' => 'settings#save', 'url' => '/api/settings', 'verb' => 'POST'],
         ['name' => 'settings#diagnostics', 'url' => '/api/diagnostics', 'verb' => 'GET'],
+        ['name' => 'settings#exifIndex', 'url' => '/api/exifindex', 'verb' => 'GET'],
         ['name' => 'settings#grouping', 'url' => '/api/grouping', 'verb' => 'GET'],
     ],
 ];

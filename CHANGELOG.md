@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Optional EXIF index: new table `mpt_exif` (created by `occ upgrade`, one row per file id, matched with `oc_filecache`) holding the fields Memories does not keep: lens name / id / type, min and max focal length and aperture of the lens, 35mm equivalent and scale factor, focal plane diagonal. They are read from the files with exiftool and merged over the Memories data in statistics, equipment lists, filters and the photo viewer line. This fills in lens names of older bodies that write the lens only in the maker notes (e.g. Olympus E-410: "Olympus Zuiko Digital ED 40-150mm F4.0-5.6").
+- `occ memories_power_tools:index [user...] [--mode=gaps|all] [--scope=timeline|all] [--limit=N] [--dry-run]` reads the files (default: only photos where Memories has no lens name; `--mode=all` reads every photo and also fills the 35mm values, which Memories never keeps; local storage only; changed files are read again). exiftool is looked up in the app setting `exiftool`, /usr/bin/exiftool, /usr/local/bin/exiftool and PATH.
+- Settings -> EXIF index: switch, exiftool and index state, the command to run.
+
 ## 0.8.3
 
 - Floating "back to top" button (bottom right) that appears after scrolling down and scrolls the page smoothly back to the top.
