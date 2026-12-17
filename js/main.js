@@ -970,7 +970,7 @@
                 info = h('div', {}, [
                     h('p', { class: 'mpt-meta', text: 'Table: ' + (d.table ? 'present' : 'missing (run occ upgrade)') }),
                     h('p', { class: 'mpt-meta', text: 'exiftool: ' + (d.exiftool ? d.exiftool + (d.exiftool_version ? ' (version ' + d.exiftool_version + ')' : '') : 'not found') }),
-                    h('p', { class: 'mpt-meta', text: 'Index: ' + fmtInt(d.rows) + ' files read, ' + fmtInt(d.with_data) + ' with data' + (d.last_indexed ? ' · last run ' + new Date(d.last_indexed).toLocaleString() : '') }),
+                    h('p', { class: 'mpt-meta', text: 'Index: ' + fmtInt(d.rows) + ' files read, ' + fmtInt(d.with_data) + ' with data' + (d.outdated ? ', ' + fmtInt(d.outdated) + ' outdated (run the command again)' : '') + (d.last_indexed ? ' · last run ' + new Date(d.last_indexed).toLocaleString() : '') }),
                 ]);
             }
             return card('EXIF index', 'optional', h('div', { class: 'mpt-stack' }, [

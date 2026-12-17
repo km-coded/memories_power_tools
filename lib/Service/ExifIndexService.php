@@ -19,6 +19,12 @@ use OCP\IDBConnection;
 final class ExifIndexService {
     public const TABLE = 'mpt_exif';
 
+    /**
+     * Version of the list of fields that is read. Raise it when the list changes: rows with an older version
+     * are read again by the next run (no --mode=all or --force needed).
+     */
+    public const EXTRACTOR_VERSION = 1;
+
     /** exiftool arguments: names come print-converted, numbers raw (#) */
     private const TAG_ARGS = [
         '-LensModel', '-LensID', '-LensType', '-Lens', '-LensInfo#',
@@ -37,6 +43,7 @@ final class ExifIndexService {
 
     private string|null|false $exiftool = false;
     private ?string $version = null;
+    private ?bool $versionColumn = null;
 
     public function __construct(
         private IDBConnection $db,
@@ -49,6 +56,22 @@ final class ExifIndexService {
 
     public function tableExists(): bool {
         return $this->db->tableExists(self::TABLE);
+    }
+
+    /** The column `extractor_version` exists (added by the migration of 0.9.2). */
+    public function hasVersionColumn(): bool {
+        if ($this->versionColumn !== null) {
+            return $this->versionColumn;
+        }
+        try {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select('extractor_version')->from(self::TABLE)->setMaxResults(1);
+            $qb->executeQuery()->closeCursor();
+            $this->versionColumn = true;
+        } catch (\Throwable) {
+            $this->versionColumn = false;
+        }
+        return $this->versionColumn;
     }
 
     /** exiftool executable: app setting `exiftool`, then common locations, then PATH. */
@@ -80,6 +103,7 @@ final class ExifIndexService {
             'rows' => 0,
             'with_data' => 0,
             'last_indexed' => null,
+            'outdated' => 0,
             'exiftool' => $path,
             'exiftool_version' => $this->version,
         ];
@@ -100,6 +124,15 @@ final class ExifIndexService {
         $out['with_data'] = (int)($res->fetch()['cnt'] ?? 0);
         $res->closeCursor();
 
+        if ($this->hasVersionColumn()) {
+            $qb = $this->db->getQueryBuilder();
+            $qb->select($qb->func()->count('*', 'cnt'))->from(self::TABLE)
+                ->where($qb->expr()->lt('extractor_version', $qb->createNamedParameter(self::EXTRACTOR_VERSION, IQueryBuilder::PARAM_INT)));
+            $res = $qb->executeQuery();
+            $out['outdated'] = (int)($res->fetch()['cnt'] ?? 0);
+            $res->closeCursor();
+        }
+
         $qb = $this->db->getQueryBuilder();
         $qb->selectAlias($qb->func()->max('indexed_at'), 'last')->from(self::TABLE);
         $res = $qb->executeQuery();
@@ -113,12 +146,13 @@ final class ExifIndexService {
     /**
      * Reads the wanted fields for the user's photos that need it.
      *
-     * @param string $mode 'gaps' = only photos where Memories lacks the lens name, 'all' = every photo (also fills the 35mm values, which Memories never keeps)
+     * @param string $mode 'gaps' = only photos where Memories has no lens name, 'all' = every photo (also fills the 35mm values, which Memories never keeps)
+     * @param bool $force also read again every file that already has a row, even if it counts as up to date
      * @return array<string,int>
      */
-    public function indexUser(string $uid, string $mode, string $scopeMode, int $limit, bool $dryRun): array {
+    public function indexUser(string $uid, string $mode, string $scopeMode, int $limit, bool $dryRun, bool $force = false): array {
         $res = [
-            'scanned' => 0, 'up_to_date' => 0, 'candidates' => 0, 'processed' => 0,
+            'scanned' => 0, 'up_to_date' => 0, 'refresh' => 0, 'candidates' => 0, 'processed' => 0,
             'indexed' => 0, 'empty' => 0, 'failed' => 0, 'skipped_not_local' => 0, 'skipped_no_access' => 0,
         ];
         if (!$this->tableExists()) {
@@ -132,18 +166,27 @@ final class ExifIndexService {
         $settings = $this->settingsService->get($uid);
         $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared, false);
 
+        $withVersion = $this->hasVersionColumn();
+
         /** @var array<int,array{0:int,1:int}> $candidates */
         $candidates = [];
-        foreach ($this->repository->iterateForIndex($scope) as $row) {
+        foreach ($this->repository->iterateForIndex($scope, $withVersion) as $row) {
             $res['scanned']++;
             $id = (int)$row['fileid'];
             $mtime = (int)$row['mtime'];
             $size = (int)$row['size'];
-            if ($row['x_fileid'] !== null && (int)$row['x_mtime'] === $mtime && (int)$row['x_size'] === $size) {
-                $res['up_to_date']++;
-                continue;
-            }
-            if ($mode === 'gaps' && !$this->hasGap($row['exif'] ?? null)) {
+
+            if ($row['x_fileid'] !== null) {
+                // a row exists: read again when the file changed, the field list is newer, or --force was given
+                $current = (int)$row['x_mtime'] === $mtime
+                    && (int)$row['x_size'] === $size
+                    && (!$withVersion || (int)$row['x_version'] >= self::EXTRACTOR_VERSION);
+                if ($current && !$force) {
+                    $res['up_to_date']++;
+                    continue;
+                }
+                $res['refresh']++;
+            } elseif ($mode === 'gaps' && !$this->hasGap($row['exif'] ?? null)) {
                 continue;
             }
             $res['candidates']++;
@@ -266,6 +309,9 @@ final class ExifIndexService {
                 ->set('status', $qb->createNamedParameter($status, IQueryBuilder::PARAM_INT))
                 ->set('data', $qb->createNamedParameter($json))
                 ->where($qb->expr()->eq('fileid', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+            if ($this->hasVersionColumn()) {
+                $qb->set('extractor_version', $qb->createNamedParameter(self::EXTRACTOR_VERSION, IQueryBuilder::PARAM_INT));
+            }
         } else {
             $qb->insert(self::TABLE)->values([
                 'fileid' => $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT),
@@ -275,6 +321,9 @@ final class ExifIndexService {
                 'status' => $qb->createNamedParameter($status, IQueryBuilder::PARAM_INT),
                 'data' => $qb->createNamedParameter($json),
             ]);
+            if ($this->hasVersionColumn()) {
+                $qb->setValue('extractor_version', $qb->createNamedParameter(self::EXTRACTOR_VERSION, IQueryBuilder::PARAM_INT));
+            }
         }
         $qb->executeStatement();
     }

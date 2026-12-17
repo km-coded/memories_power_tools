@@ -170,8 +170,8 @@ final class MemoriesExifRepository {
      * @param array{mode:string,storage:int,paths:list<string>,sources:list<array{storage:int,prefix:string,virtual:string}>,shared:int} $scope
      * @return \Generator<int,array<string,mixed>>
      */
-    public function iterateForIndex(array $scope): \Generator {
-        yield from $this->stream($scope, ['m.fileid', 'm.exif', 'f.mtime', 'f.size'], false, false, true);
+    public function iterateForIndex(array $scope, bool $withVersion = false): \Generator {
+        yield from $this->stream($scope, ['m.fileid', 'm.exif', 'f.mtime', 'f.size'], false, false, true, $withVersion);
     }
 
     /**
@@ -239,7 +239,7 @@ final class MemoriesExifRepository {
      * @param list<string> $columns
      * @return \Generator<int,array<string,mixed>>
      */
-    private function stream(array $scope, array $columns, bool $needExif, bool $joinData = false, bool $joinState = false): \Generator {
+    private function stream(array $scope, array $columns, bool $needExif, bool $joinData = false, bool $joinState = false, bool $stateVersion = false): \Generator {
         if ($scope['sources'] === []) {
             return;
         }
@@ -274,6 +274,9 @@ final class MemoriesExifRepository {
             }
             if ($joinState) {
                 $qb->selectAlias('x.fileid', 'x_fileid')->selectAlias('x.mtime', 'x_mtime')->selectAlias('x.size', 'x_size');
+                if ($stateVersion) {
+                    $qb->selectAlias('x.extractor_version', 'x_version');
+                }
             }
 
             if ($needExif) {

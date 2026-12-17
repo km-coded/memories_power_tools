@@ -27,6 +27,7 @@ class IndexExif extends Command {
             ->addOption('mode', 'm', InputOption::VALUE_REQUIRED, 'gaps = only photos where Memories has no lens name, all = every photo (also fills 35mm values)', 'gaps')
             ->addOption('scope', 's', InputOption::VALUE_REQUIRED, 'timeline = Memories folder(s), all = all files', 'timeline')
             ->addOption('limit', 'l', InputOption::VALUE_REQUIRED, 'maximum number of files read per user and run', '2000')
+            ->addOption('force', 'f', InputOption::VALUE_NONE, 'also read again files whose row counts as up to date (e.g. after a larger exiftool update)')
             ->addOption('dry-run', null, InputOption::VALUE_NONE, 'only count what would be read');
     }
 
@@ -35,6 +36,7 @@ class IndexExif extends Command {
         $scope = $input->getOption('scope') === 'all' ? 'all' : 'timeline';
         $limit = max(1, (int)$input->getOption('limit'));
         $dry = (bool)$input->getOption('dry-run');
+        $force = (bool)$input->getOption('force');
 
         $uids = array_values(array_filter((array)$input->getArgument('user'), 'is_string'));
         if ($uids === []) {
@@ -46,15 +48,15 @@ class IndexExif extends Command {
         $failed = false;
         foreach ($uids as $uid) {
             try {
-                $r = $this->index->indexUser($uid, $mode, $scope, $limit, $dry);
+                $r = $this->index->indexUser($uid, $mode, $scope, $limit, $dry, $force);
             } catch (\Throwable $e) {
                 $output->writeln('<error>' . $uid . ': ' . $e->getMessage() . '</error>');
                 $failed = true;
                 continue;
             }
             $output->writeln(sprintf(
-                '%s: scanned %d, up to date %d, to read %d%s | read %d (data %d, none %d), failed %d, skipped: not local %d, no access %d',
-                $uid, $r['scanned'], $r['up_to_date'], $r['candidates'],
+                '%s: scanned %d, up to date %d, refresh %d, to read %d%s | read %d (data %d, none %d), failed %d, skipped: not local %d, no access %d',
+                $uid, $r['scanned'], $r['up_to_date'], $r['refresh'], $r['candidates'],
                 $dry ? ' (dry run)' : '',
                 $r['processed'], $r['indexed'], $r['empty'], $r['failed'], $r['skipped_not_local'], $r['skipped_no_access'],
             ));

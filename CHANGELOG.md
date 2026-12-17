@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+
+- EXIF index: every row remembers the version of the field list it was read with (`extractor_version`, a plain number in the code, currently 1). When a later version reads more fields, rows with an older number are read again by the next `occ memories_power_tools:index` run, without `--mode=all` and without emptying the table. Existing rows count as version 1, so the update itself reads nothing again. Settings -> EXIF index shows how many rows are outdated.
+- `occ memories_power_tools:index --force` also reads again every file that already has a row (for example after a larger exiftool update). The exiftool version is deliberately not part of the check.
+- `tests/run.php`: checks that run without Nextcloud (`php tests/run.php`): scales and labels, lens and 35mm logic, device detection, settings sanitising, RAW/JPEG matching rules, index gap rule.
+
 ## 0.9.1
 
 - Removed the "Lens names" rules (alias table) from the settings: with the EXIF index, lens names come from the files. Stored rules are ignored.
