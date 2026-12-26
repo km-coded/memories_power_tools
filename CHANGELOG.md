@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1
+
+- Lensfun name suggestions no longer repeat the maker ("Tamron Tamron 28-200mm" -> "Tamron 28-200mm").
+- Tests: float comparison for the focal length check.
+
 ## 0.12.0
 
 - Metadata correction per photo: select one or several photos ("Select photos" in the photo list) and "Edit metadata", or open a photo and use "Edit metadata". The correction sets lens name, focal length (single value, or range for zooms) and aperture of the photo. It wins over folder rules and the EXIF index; the files are not changed. Table `mpt_photo_fix`.

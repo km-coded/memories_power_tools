@@ -202,7 +202,7 @@ same('photo fix moves focal length into the fixed range', 24.0, $fixed['FocalLen
 same('photo without fix untouched', 'Sony FE 28-200mm', $pf->apply(['LensModel' => 'Sony FE 28-200mm'], 43)['LensModel']);
 check('photo fix wins over folder rules', $pf->has(42) && !$pf->has(43));
 $zoom = new PhotoFixes([7 => ['lens' => 'Tamron 28-200mm A071', 'focal_min' => 28.0, 'focal_max' => 200.0, 'aperture' => 2.8]]);
-same('zoom keeps a focal length inside the range', 85.0, $zoom->apply(['FocalLength' => 85], 7)['FocalLength']);
+near('zoom keeps a focal length inside the range', 85.0, (float)$zoom->apply(['FocalLength' => 85], 7)['FocalLength']);
 
 // ---------------------------------------------------------------- Lensfun parsing
 $xml = '<lensfun><lens><maker>Tamron</maker><model>Tamron 28-200mm F/2.8-5.6 Di III RXD</model><model lang="de">x</model><mount>Sony E</mount><focal min="28" max="200"/><aperture min="2.8" max="5.6"/></lens>'
@@ -210,7 +210,8 @@ $xml = '<lensfun><lens><maker>Tamron</maker><model>Tamron 28-200mm F/2.8-5.6 Di 
     . '<lens><maker>NoFocal</maker><model>bad</model></lens></lensfun>';
 $lenses = LensfunDb::parse($xml);
 same('lensfun: lenses without focal range are skipped', 2, count($lenses));
-same('lensfun: zoom name without language tag', 'Tamron 28-200mm F/2.8-5.6 Di III RXD', $lenses[0]['maker'] . ' ' . $lenses[0]['model']);
+same('lensfun: name does not repeat the maker', 'Tamron 28-200mm F/2.8-5.6 Di III RXD', LensfunDb::displayName($lenses[0]['maker'], $lenses[0]['model']));
+same('lensfun: maker added when the model lacks it', 'Samyang 24mm F3.5', LensfunDb::displayName('Samyang', '24mm F3.5'));
 same('lensfun: zoom focal range', [28.0, 200.0], [$lenses[0]['fmin'], $lenses[0]['fmax']]);
 same('lensfun: prime uses the single value', [24.0, 24.0], [$lenses[1]['fmin'], $lenses[1]['fmax']]);
 

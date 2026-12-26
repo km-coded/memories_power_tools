@@ -159,6 +159,14 @@ final class LensfunDb {
      *
      * @return list<array{name:string,fmin:float,fmax:float,amin:float,amax:float}>
      */
+    /** "Tamron" + "Tamron 28-200mm" -> "Tamron 28-200mm", "Samyang" + "24mm F3.5" -> "Samyang 24mm F3.5" */
+    public static function displayName(string $maker, string $model): string {
+        if ($maker !== '' && stripos($model, $maker) === 0) {
+            return $model;
+        }
+        return trim($maker . ' ' . $model);
+    }
+
     public function search(string $query): array {
         if ($this->cache === null) {
             $data = $this->available() ? json_decode((string)file_get_contents($this->file()), true) : null;
@@ -177,7 +185,7 @@ final class LensfunDb {
             }
             if ($ok) {
                 $out[] = [
-                    'name' => $l['maker'] . ' ' . $l['model'],
+                    'name' => self::displayName($l['maker'], $l['model']),
                     'fmin' => $l['fmin'], 'fmax' => $l['fmax'],
                     'amin' => $l['amin'], 'amax' => $l['amax'],
                 ];
