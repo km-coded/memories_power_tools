@@ -22,16 +22,15 @@ final class PhotoFixes {
         if ($f === null) {
             return $exif;
         }
-        $exif['LensModel'] = $f['lens'];
-        if ($f['focal_min'] > 0) {
-            $focal = (float)($exif['FocalLength'] ?? 0);
-            // keep the recorded focal length if it lies in the lens range, otherwise the range start
-            $inRange = $focal >= $f['focal_min'] && $focal <= max($f['focal_max'], $f['focal_min']);
-            if (!$inRange) {
-                $exif['FocalLength'] = $f['focal_min'];
-            }
+        // the lens name is the correction itself
+        if ($f['lens'] !== '') {
+            $exif['LensModel'] = $f['lens'];
         }
-        if ($f['aperture'] > 0) {
+        // focal length and aperture only fill gaps: values the file already holds are never overwritten
+        if ($f['focal_min'] > 0 && !((float)($exif['FocalLength'] ?? 0) > 0)) {
+            $exif['FocalLength'] = $f['focal_min'];
+        }
+        if ($f['aperture'] > 0 && !((float)($exif['FNumber'] ?? 0) > 0)) {
             $exif['FNumber'] = $f['aperture'];
         }
         return $exif;

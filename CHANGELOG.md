@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.5
+
+- Metadata editor shows what the file already holds (focal length and aperture, e.g. of a RX100 III) and is prefilled with it. The lens name is optional: a photo can get focal length and aperture without one.
+- Values in the file are never overwritten: a correction fills focal length and aperture only where the file has none. The lens name is the correction itself and replaces the detected name.
+- Empty fields are not written, so a multi-photo edit can set only the lens, or only the aperture.
+
 ## 0.12.4
 
 - "Edit metadata" in the viewer closes the viewer first (the dialog was hidden behind it).

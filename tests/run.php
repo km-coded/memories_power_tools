@@ -197,8 +197,13 @@ check('path needed only with folder rules', $fo->usesPaths() && !(new LensCorrec
 $pf = new PhotoFixes([42 => ['lens' => 'Tamron 28-200mm A071', 'focal_min' => 24.0, 'focal_max' => 24.0, 'aperture' => 3.5]]);
 $fixed = $pf->apply(['LensModel' => 'Sony FE 28-200mm', 'FocalLength' => 50], 42);
 same('photo fix sets the lens name', 'Tamron 28-200mm A071', $fixed['LensModel']);
-same('photo fix sets the aperture', 3.5, $fixed['FNumber']);
-same('photo fix moves focal length into the fixed range', 24.0, $fixed['FocalLength']);
+same('photo fix fills a missing aperture', 3.5, $fixed['FNumber']);
+$keep = $pf->apply(['FocalLength' => 35, 'FNumber' => 2.8], 42);
+same('photo fix keeps aperture from the file', 2.8, $keep['FNumber']);
+same('photo fix keeps focal length from the file', 35, $keep['FocalLength']);
+$noLens = (new PhotoFixes([9 => ['lens' => '', 'focal_min' => 24.0, 'focal_max' => 24.0, 'aperture' => 1.8]]))->apply(['LensModel' => ''], 9);
+same('RX100 case: no lens name, focal and aperture filled', [24.0, 1.8], [$noLens['FocalLength'], $noLens['FNumber']]);
+same('photo fix fills focal length only where the file has none', 50, $fixed['FocalLength']);
 same('photo without fix untouched', 'Sony FE 28-200mm', $pf->apply(['LensModel' => 'Sony FE 28-200mm'], 43)['LensModel']);
 check('photo fix wins over folder rules', $pf->has(42) && !$pf->has(43));
 $zoom = new PhotoFixes([7 => ['lens' => 'Tamron 28-200mm A071', 'focal_min' => 28.0, 'focal_max' => 200.0, 'aperture' => 2.8]]);

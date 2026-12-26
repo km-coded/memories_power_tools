@@ -103,6 +103,8 @@ final class PhotoSearchService {
                 'rel' => $this->relativeTo($info[$id]['path'], $roots),
                 'taken' => $sliceTs[$i] > 0 ? gmdate('Y-m-d H:i', $sliceTs[$i]) : null,
                 'exif' => $exif[$id]['display'] ?? [],
+                'focal_raw' => $exif[$id]['focal_raw'] ?? null,
+                'aperture_raw' => $exif[$id]['aperture_raw'] ?? null,
             ];
         }
 
@@ -260,7 +262,7 @@ final class PhotoSearchService {
             $exif = $this->repository->enrich($exif, $indexData[(int)$row['fileid']] ?? null);
             $exif = $photos->apply($exif, (int)$row['fileid']);
             $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings, $photos->has((int)$row['fileid']) ? null : $corrections, $paths[(int)$row['fileid']] ?? null);
-            $out[(int)$row['fileid']] = ['display' => $this->display($shot)];
+            $out[(int)$row['fileid']] = ['display' => $this->display($shot), 'focal_raw' => $shot->focal, 'aperture_raw' => $shot->aperture];
         }
         $result->closeCursor();
         return $out;

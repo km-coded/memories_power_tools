@@ -966,11 +966,18 @@
             closeLightbox();
             var first = items[0] || {};
             var ex = first.exif || {};
+            var single = items.length === 1;
+            // values the file already holds are shown and kept; empty fields change nothing
+            var fileFocal = single && first.focal_raw ? first.focal_raw : null;
+            var fileAp = single && first.aperture_raw ? first.aperture_raw : null;
             state.meta = {
                 ids: items.map(function (x) { return x.id; }),
                 count: items.length,
-                lens: items.length === 1 && ex.lens ? ex.lens : '',
-                focalMin: '', focalMax: '', aperture: '',
+                lens: single && ex.lens ? ex.lens : '',
+                focalMin: fileFocal ? String(Math.round(fileFocal * 10) / 10) : '',
+                focalMax: '',
+                aperture: fileAp ? String(fileAp) : '',
+                fileNote: [ex.lens ? 'lens ' + ex.lens : null, fileFocal ? Math.round(fileFocal * 10) / 10 + ' mm' : null, fileAp ? 'f/' + fileAp : null].filter(Boolean).join(' · '),
                 error: null, saving: false, suggest: [],
             };
             render();
@@ -1011,10 +1018,9 @@
 
         function saveMeta() {
             var m = state.meta;
-            var fmin = parseFloat(m.focalMin || '0'), fmax = parseFloat(m.focalMax || m.focalMin || '0');
-            var ap = parseFloat(m.aperture || '0');
-            if (!m.lens.trim()) { m.error = 'Enter the lens name.'; render(); return; }
-            if (!(fmin > 0)) { m.error = 'Enter the focal length (for a zoom: the range).'; render(); return; }
+            var fmin = parseFloat(m.focalMin || '0') || 0, fmax = parseFloat(m.focalMax || m.focalMin || '0') || 0;
+            var ap = parseFloat(m.aperture || '0') || 0;
+            if (!m.lens.trim() && fmin === 0 && ap === 0) { m.error = 'Enter a lens name, a focal length or an aperture.'; render(); return; }
             m.saving = true; m.error = null; render();
             request(urlPhotoFix, {
                 method: 'POST',
@@ -1048,7 +1054,7 @@
         function metaDialog() {
             var m = state.meta;
             if (!m) { return null; }
-            var lensIn = h('input', { type: 'text', class: 'mpt-input', spellcheck: 'false', placeholder: 'start typing, e.g. Tamron 28-200',
+            var lensIn = h('input', { type: 'text', class: 'mpt-input', spellcheck: 'false', placeholder: 'optional, e.g. Tamron 28-200',
                 oninput: function (e) { m.lens = e.target.value; lensfunSearch(e.target.value); } });
             lensIn.value = m.lens;
             function num(key, label, placeholder) {

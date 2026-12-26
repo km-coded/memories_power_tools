@@ -53,8 +53,8 @@ final class PhotoFixService {
             throw new \InvalidArgumentException('The table ' . self::TABLE . ' does not exist. Run "occ upgrade" first.');
         }
         $lens = LensCorrectionService::clean($lens, 160);
-        if ($lens === '') {
-            throw new \InvalidArgumentException('A lens name is required.');
+        if ($lens === '' && $focalMin <= 0 && $aperture <= 0) {
+            throw new \InvalidArgumentException('Enter a lens name, a focal length or an aperture.');
         }
         if ($focalMin < 0 || $focalMax < 0 || $focalMin > 3000 || $focalMax > 3000 || $focalMax < $focalMin) {
             throw new \InvalidArgumentException('Focal length range is invalid.');
