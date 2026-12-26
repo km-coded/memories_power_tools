@@ -963,6 +963,7 @@
         }
 
         function editMetaFor(items) {
+            closeLightbox();
             var first = items[0] || {};
             var ex = first.exif || {};
             state.meta = {
@@ -981,9 +982,21 @@
             state.meta.timer = setTimeout(function () {
                 request(urlLensfun + '?q=' + encodeURIComponent(q)).then(function (d) {
                     state.lensfunStatus = d.status || null;
-                    if (state.meta) { state.meta.suggest = d.lenses || []; render(); }
+                    if (state.meta) { state.meta.suggest = d.lenses || []; fillSuggest(); }
                 }).catch(function () {});
             }, 250);
+        }
+
+        /** Refills only the suggestion list: a full re-render would replace the input and lose its focus. */
+        function fillSuggest() {
+            var m = state.meta;
+            if (!m || !m.box) { return; }
+            m.box.replaceChildren.apply(m.box, (m.suggest || []).map(function (s) {
+                return h('button', { type: 'button', class: 'mpt-suggest-item', onclick: function () { pickSuggestion(s); } }, [
+                    h('span', { text: s.name }),
+                    h('span', { class: 'mpt-suggest-count', text: (s.fmin === s.fmax ? s.fmin + ' mm' : s.fmin + '–' + s.fmax + ' mm') + (s.amin ? ' · f/' + s.amin : '') }),
+                ]);
+            }));
         }
 
         function pickSuggestion(s) {
@@ -1044,12 +1057,9 @@
                 i.value = m[key];
                 return h('label', { class: 'mpt-field' }, [h('span', { text: label }), i]);
             }
-            var sugg = m.suggest && m.suggest.length ? h('div', { class: 'mpt-suggest' }, m.suggest.map(function (s) {
-                return h('button', { type: 'button', class: 'mpt-suggest-item', onclick: function () { pickSuggestion(s); } }, [
-                    h('span', { text: s.name }),
-                    h('span', { class: 'mpt-suggest-count', text: (s.fmin === s.fmax ? s.fmin + ' mm' : s.fmin + '–' + s.fmax + ' mm') + (s.amin ? ' · f/' + s.amin : '') }),
-                ]);
-            })) : null;
+            var sugg = h('div', { class: 'mpt-suggest mpt-suggest-box' });
+            m.box = sugg;
+            fillSuggest();
             var lfNote = state.lensfunStatus && !state.lensfunStatus.available
                 ? 'Lensfun database not loaded yet: run occ memories_power_tools:lensfun:update to get name suggestions.' : null;
             return h('div', { class: 'mpt-lb mpt-meta-dialog', role: 'dialog', 'aria-modal': 'true',
