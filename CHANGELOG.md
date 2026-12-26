@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1
+
+- Removed the folder field from the filter bar (it belonged to the lens correction). The folder is entered in "Correct name" only, where it is needed. Folder suggestions still appear there.
+
 ## 0.11.0
 
 - Lens corrections apply to a folder only: "Correct name" asks for the folder (prefilled from the folder filter), and only photos in that folder (and below) show the corrected name. Example: the lens detected as "Sony FE 28-200mm" in Konzerte/Astro is shown as the Tamron. Corrections made in 0.10.0 apply to everywhere and are listed as "everywhere (old rule)" - remove them if they are wrong.

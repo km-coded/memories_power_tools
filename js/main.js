@@ -217,7 +217,7 @@
 
         function lensFixEditor(e, rulesHere) {
             var fx = state.lensFix;
-            var folder = fx.folder || state.folder || '';
+            var folder = fx.folder || '';
             var input = h('input', {
                 type: 'text', class: 'mpt-input', spellcheck: 'false',
                 oninput: function (ev) { fx.name = ev.target.value; },
@@ -521,17 +521,16 @@
             var scopeOpts = [['timeline', 'Memories timeline folder(s)'], ['all', 'All my files']];
 
             return h('div', { class: 'mpt-filters' }, [
-                folderFilter(),
                 select('Make', f.make, makeOpts, function (v) { setFilter('make', v); }),
                 select('Model', f.model, modelOpts, function (v) { setFilter('model', v); }, !f.make),
                 select('Lens', f.lens, lensOpts, function (v) { setFilter('lens', v); }),
                 select('Year', f.year, yearOpts, function (v) { setFilter('year', v); }),
                 select('Scope', f.scope, scopeOpts, function (v) { setFilter('scope', v); }),
                 h('button', { class: 'mpt-btn', type: 'button', onclick: function () { load(true); }, text: 'Refresh' }),
-                (f.make || f.model || f.lens || f.year || state.folder)
+                (f.make || f.model || f.lens || f.year)
                     ? h('button', {
                         class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Clear filters',
-                        onclick: function () { f.make = ''; f.model = ''; f.lens = ''; f.year = ''; state.folder = ''; load(false); },
+                        onclick: function () { f.make = ''; f.model = ''; f.lens = ''; f.year = ''; load(false); },
                     })
                     : null,
             ]);
@@ -653,7 +652,7 @@
                         onclick: function () {
                             fx.editing = fx.editing === e.key ? null : e.key;
                             fx.name = e.name;
-                            fx.folder = state.folder || '';
+                            fx.folder = '';
                             fx.error = null;
                             render();
                         },
