@@ -114,6 +114,7 @@ final class LensfunDb {
         if ($lenses === []) {
             throw new \RuntimeException('No lenses found in the Lensfun data.');
         }
+        $lenses = self::merge($lenses);
         $dir = dirname($this->file());
         if (!is_dir($dir)) {
             mkdir($dir, 0755, true);
@@ -128,6 +129,10 @@ final class LensfunDb {
     }
 
     /**
+     * Lens definitions of one Lensfun file. The focal length of a lens is not a <focal> element in Lensfun:
+     * it is the focal attribute of its calibration data (distortion, tca, vignetting). The widest aperture is
+     * the smallest aperture value of the vignetting data. Older compact-camera entries may use <focal>.
+     *
      * @return list<array{maker:string,model:string,mount:string,fmin:float,fmax:float,amin:float,amax:float}>
      */
     public static function parse(string $xml): array {
@@ -142,32 +147,70 @@ final class LensfunDb {
             if ($model === '' || $maker === '') {
                 continue;
             }
-            $fmin = 0.0;
-            $fmax = 0.0;
-            if (isset($lens->focal)) {
-                $fmin = (float)($lens->focal['min'] ?? $lens->focal['value'] ?? 0);
-                $fmax = (float)($lens->focal['max'] ?? $lens->focal['value'] ?? 0);
+            $focals = [];
+            $apertures = [];
+            foreach ($lens->xpath('.//*[@focal]') ?: [] as $el) {
+                $f = (float)$el['focal'];
+                if ($f > 0) {
+                    $focals[] = $f;
+                }
+                if (isset($el['aperture']) && (float)$el['aperture'] > 0) {
+                    $apertures[] = (float)$el['aperture'];
+                }
             }
-            $amin = 0.0;
-            $amax = 0.0;
-            if (isset($lens->aperture)) {
-                $amin = (float)($lens->aperture['min'] ?? $lens->aperture['value'] ?? 0);
-                $amax = (float)($lens->aperture['max'] ?? $lens->aperture['value'] ?? 0);
+            if ($focals === [] && isset($lens->focal)) {
+                // compact-camera style entries
+                $min = (float)($lens->focal['min'] ?? $lens->focal['value'] ?? 0);
+                $max = (float)($lens->focal['max'] ?? $lens->focal['value'] ?? 0);
+                if ($min > 0) {
+                    $focals = [$min, $max > 0 ? $max : $min];
+                }
+                if (isset($lens->aperture)) {
+                    $apertures[] = (float)($lens->aperture['min'] ?? $lens->aperture['value'] ?? 0);
+                }
             }
-            if ($fmin <= 0) {
+            if ($focals === []) {
                 continue;
             }
+            $aps = array_filter($apertures, static fn (float $x): bool => $x > 0);
+            $amin = $aps === [] ? 0.0 : min($aps);
             $out[] = [
                 'maker' => $maker,
                 'model' => $model,
                 'mount' => (string)($lens->mount ?? ''),
-                'fmin' => $fmin,
-                'fmax' => $fmax > 0 ? $fmax : $fmin,
+                'fmin' => min($focals),
+                'fmax' => max($focals),
                 'amin' => $amin,
-                'amax' => $amax > 0 ? $amax : $amin,
+                'amax' => $amin,
             ];
         }
         return $out;
+    }
+
+    /**
+     * Same maker and model appear once per crop factor in Lensfun: merge them into one lens with the full range.
+     *
+     * @param list<array{maker:string,model:string,mount:string,fmin:float,fmax:float,amin:float,amax:float}> $lenses
+     * @return list<array{maker:string,model:string,mount:string,fmin:float,fmax:float,amin:float,amax:float}>
+     */
+    public static function merge(array $lenses): array {
+        $map = [];
+        foreach ($lenses as $l) {
+            $k = $l['maker'] . '|' . $l['model'];
+            if (!isset($map[$k])) {
+                $map[$k] = $l;
+                continue;
+            }
+            $m = &$map[$k];
+            $m['fmin'] = min($m['fmin'], $l['fmin']);
+            $m['fmax'] = max($m['fmax'], $l['fmax']);
+            if ($l['amin'] > 0 && ($m['amin'] === 0.0 || $l['amin'] < $m['amin'])) {
+                $m['amin'] = $l['amin'];
+                $m['amax'] = $l['amin'];
+            }
+            unset($m);
+        }
+        return array_values($map);
     }
 
     /** text of an element without a language attribute */

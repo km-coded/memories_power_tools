@@ -215,6 +215,20 @@ same('lensfun: maker added when the model lacks it', 'Samyang 24mm F3.5', Lensfu
 same('lensfun: zoom focal range', [28.0, 200.0], [$lenses[0]['fmin'], $lenses[0]['fmax']]);
 same('lensfun: prime uses the single value', [24.0, 24.0], [$lenses[1]['fmin'], $lenses[1]['fmax']]);
 
+// Lensfun stores focal and aperture in the calibration data, not in <focal>/<aperture>
+$canon = '<lensfun><lens><maker>Canon</maker><model>Canon EF 50mm f/1.4 USM</model><mount>Canon EF</mount><cropfactor>1</cropfactor>'
+    . '<calibration><distortion model="ptlens" focal="50" a="0.00225"/><vignetting model="pa" focal="50" aperture="1.4" distance="0.45"/><vignetting model="pa" focal="50" aperture="2" distance="0.45"/></calibration></lens>'
+    . '<lens><maker>Canon</maker><model>Canon EF 50mm f/1.4 USM</model><mount>Canon EF</mount><cropfactor>1.611</cropfactor>'
+    . '<calibration><distortion model="poly3" focal="50" k1="-0.002987"/><vignetting model="pa" focal="50.0" aperture="1.4" distance="10"/></calibration></lens>'
+    . '<lens><maker>Tamron</maker><model>Tamron 28-200mm F/2.8-5.6</model><mount>Sony E</mount><calibration><distortion focal="28"/><distortion focal="200"/><vignetting aperture="2.8" focal="28"/></calibration></lens>'
+    . '</lensfun>';
+$canonLenses = LensfunDb::merge(LensfunDb::parse($canon));
+same('lensfun calibration: two crop factors merged to one lens', 1, count(array_filter($canonLenses, static fn (array $l): bool => str_contains($l['model'], '50mm'))));
+near('lensfun calibration: prime focal from calibration', 50.0, $canonLenses[0]['fmin']);
+near('lensfun calibration: widest aperture from vignetting', 1.4, $canonLenses[0]['amin']);
+near('lensfun calibration: zoom range from calibration', 28.0, $canonLenses[1]['fmin']);
+near('lensfun calibration: zoom range end', 200.0, $canonLenses[1]['fmax']);
+
 // ---------------------------------------------------------------- RAW / JPEG matching
 same('name candidates', ['sam_9677', 'sam'], callPrivate(FileGroupingService::class, 'nameCandidates', 'sam_9677'));
 same('name candidates with suffixes', ['img_1-edit-2', 'img_1-edit', 'img_1', 'img'], callPrivate(FileGroupingService::class, 'nameCandidates', 'img_1-edit-2'));

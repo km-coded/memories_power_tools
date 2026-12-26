@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.3
+
+- Lensfun import fixed: focal length and widest aperture of a lens come from its calibration data (the `focal` and `aperture` attributes), not from <focal>/<aperture> elements that Lensfun does not use for lenses. Entries with the same maker and model (one per crop factor) are merged. Run `occ memories_power_tools:lensfun:update` again to rebuild the database.
+
 ## 0.12.2
 
 - `occ memories_power_tools:lensfun:update --diagnose`: shows, per Lensfun file, how many lens elements were found and how many are usable. Stores nothing.
