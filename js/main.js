@@ -39,6 +39,7 @@
         var urlDiagnostics = root.dataset.urlDiagnostics;
         var urlGrouping = root.dataset.urlGrouping;
         var urlExifIndex = root.dataset.urlExifindex;
+        var urlLensFix = root.dataset.urlLensfix;
         var urlPhotos = root.dataset.urlPhotos;
         var urlPreview = root.dataset.urlPreview;
         var urlFile = root.dataset.urlFile;
@@ -62,6 +63,7 @@
             drill: null,
             group: { q: '', loading: false, error: null, data: null },
             exifIdx: { loading: false, error: null, data: null },
+            lensFix: { rules: [], editing: null, name: '', bodyOnly: false, saving: false, error: null },
             photoSort: 'desc',
             photos: { items: [], total: null, key: null, next: 0, done: false, loading: false, error: null, seq: 0 },
             gridEl: null, statusEl: null, moreEl: null, sentinelEl: null, io: null, lb: null,
@@ -146,6 +148,134 @@
                 e.loading = false;
                 render();
             });
+        }
+
+        // ---------- lens corrections ----------
+
+        function loadLensFix() {
+            request(urlLensFix).then(function (d) {
+                state.lensFix.rules = d.rules || [];
+            }).catch(function () {
+                state.lensFix.rules = [];
+            }).then(render);
+        }
+
+        /** After a change the names in the statistics are different: reload everything that shows lens names. */
+        function lensFixChanged(res) {
+            var fx = state.lensFix;
+            fx.rules = res.rules || [];
+            fx.editing = null;
+            fx.error = null;
+            fx.saving = false;
+            state.photos.key = null;
+            load(false);
+        }
+
+        function saveLensFixes(items, name, make, model) {
+            var fx = state.lensFix;
+            fx.saving = true;
+            fx.error = null;
+            render();
+            var chain = Promise.resolve(null);
+            items.forEach(function (it) {
+                chain = chain.then(function () {
+                    return request(urlLensFix, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ lens: it.match, name: name, make: it.make === undefined ? make : it.make, model: it.model === undefined ? model : it.model }),
+                    });
+                });
+            });
+            chain.then(lensFixChanged).catch(function (e) {
+                fx.saving = false;
+                fx.error = e.message || String(e);
+                render();
+            });
+        }
+
+        function removeLensFixes(rules) {
+            var fx = state.lensFix;
+            fx.saving = true;
+            render();
+            var chain = Promise.resolve(null);
+            rules.forEach(function (r) {
+                chain = chain.then(function () { return request(urlLensFix + '/' + encodeURIComponent(r.id), { method: 'DELETE' }); });
+            });
+            chain.then(lensFixChanged).catch(function (e) {
+                fx.saving = false;
+                fx.error = e.message || String(e);
+                render();
+            });
+        }
+
+        function ruleScope(r) {
+            return r.make === '*' ? 'any body' : (r.make + (r.model !== '*' ? ' ' + r.model : ''));
+        }
+
+        function lensFixEditor(e, rulesHere) {
+            var fx = state.lensFix, f = state.filters;
+            var scopable = !!f.make && f.make !== UNKNOWN;
+            var scopeName = scopable ? (f.make + (f.model && f.model !== UNKNOWN ? ' ' + f.model : '')) : '';
+            var input = h('input', {
+                type: 'text', class: 'mpt-input', spellcheck: 'false',
+                oninput: function (ev) { fx.name = ev.target.value; },
+                onkeydown: function (ev) { if (ev.key === 'Enter') { apply(); } },
+            });
+            input.value = fx.name;
+
+            function apply() {
+                var name = (fx.name || '').trim();
+                if (!name) { fx.error = 'Enter the correct lens name.'; render(); return; }
+                if (rulesHere.length) {
+                    saveLensFixes(rulesHere.map(function (r) { return { match: r.match, make: r.make, model: r.model }; }), name);
+                } else {
+                    saveLensFixes([{ match: e.key }], name, fx.bodyOnly && scopable ? f.make : '*', fx.bodyOnly && scopable && f.model && f.model !== UNKNOWN ? f.model : '*');
+                }
+            }
+
+            var box = null;
+            if (!rulesHere.length && scopable) {
+                box = h('label', { class: 'mpt-setting mpt-setting-inline' }, [
+                    (function () {
+                        var c = h('input', { type: 'checkbox', onchange: function (ev) { fx.bodyOnly = ev.target.checked; } });
+                        c.checked = fx.bodyOnly;
+                        return c;
+                    })(),
+                    h('span', { text: 'Only for ' + scopeName }),
+                ]);
+            }
+            return h('div', { class: 'mpt-fix' }, [
+                h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: rulesHere.length ? 'Correct name (changes the existing correction)' : 'Correct name for "' + e.key + '"' }), input]),
+                rulesHere.length ? h('p', { class: 'mpt-meta', text: 'Corrected from: ' + rulesHere.map(function (r) { return r.match + ' (' + ruleScope(r) + ')'; }).join(', ') }) : null,
+                box,
+                fx.error ? h('p', { class: 'mpt-error-text', text: fx.error }) : null,
+                h('div', { class: 'mpt-btn-row' }, [
+                    h('button', { class: 'mpt-btn mpt-btn-primary', type: 'button', text: fx.saving ? 'Saving…' : 'Save', onclick: apply }),
+                    h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Cancel', onclick: function () { fx.editing = null; fx.error = null; render(); } }),
+                    rulesHere.length ? h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Remove correction', onclick: function () { removeLensFixes(rulesHere); } }) : null,
+                ]),
+            ]);
+        }
+
+        function lensFixCard() {
+            var rules = state.lensFix.rules;
+            var body = rules.length
+                ? h('table', { class: 'mpt-table' }, [
+                    h('thead', {}, h('tr', {}, ['Detected as', 'Shown as', 'Body', ''].map(function (t) { return h('th', { text: t }); }))),
+                    h('tbody', {}, rules.map(function (r) {
+                        return h('tr', {}, [
+                            h('td', { text: r.match }),
+                            h('td', { text: r.name }),
+                            h('td', { text: ruleScope(r) }),
+                            h('td', {}, h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Remove', onclick: function () { removeLensFixes([r]); } })),
+                        ]);
+                    })),
+                ])
+                : h('p', { class: 'mpt-empty', text: 'No corrections yet. In the Equipment tab, use "Correct name" on a lens whose name is wrong.' });
+            return card('Lens corrections', 'wrongly identified lenses', h('div', {}, [
+                h('p', { class: 'mpt-meta', text: 'A correction shows a detected lens name under the correct one in the statistics, filters, photo list and viewer. The photo files are not changed, and re-reading the EXIF index does not overwrite a correction.' }),
+                body,
+            ]));
         }
 
         function runGrouping() {
@@ -468,6 +598,10 @@
             var bar = h('div', { class: 'mpt-hbar-fill' });
             bar.style.width = Math.min(100, e.share * 100) + '%';
 
+            var fx = state.lensFix;
+            var canFix = kind === 'lens' && e.key !== UNKNOWN;
+            var rulesHere = canFix ? fx.rules.filter(function (r) { return r.name === e.key; }) : [];
+
             return h('article', { class: 'mpt-gear' }, [
                 h('div', { class: 'mpt-gear-head' }, [
                     h('h3', { text: e.name, title: e.name }),
@@ -480,7 +614,19 @@
                 h('div', { class: 'mpt-btn-row' }, [
                     h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Show statistics', onclick: function () { showStatsFor(kind, e); } }),
                     h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Show photos', onclick: function () { showPhotosFor(kind, e); } }),
+                    canFix ? h('button', {
+                        class: 'mpt-btn mpt-btn-ghost', type: 'button', text: rulesHere.length ? 'Edit correction' : 'Correct name',
+                        onclick: function () {
+                            fx.editing = fx.editing === e.key ? null : e.key;
+                            fx.name = e.name;
+                            fx.bodyOnly = false;
+                            fx.error = null;
+                            render();
+                        },
+                    }) : null,
                 ]),
+                canFix && fx.editing === e.key ? lensFixEditor(e, rulesHere) : null,
+                rulesHere.length ? h('span', { class: 'mpt-chip', text: 'corrected' }) : null,
             ]);
         }
 
@@ -1033,6 +1179,7 @@
                 ])),
                 libraryCard(),
                 exifIndexCard(),
+                lensFixCard(),
                 rawCard(),
                 viewerCard(),
                 h('div', { class: 'mpt-actions' }, [
@@ -1133,6 +1280,7 @@
         setupToTop();
         render();
         loadSettings();
+        loadLensFix();
         load(false);
     }
 

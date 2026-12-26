@@ -3,7 +3,7 @@
 A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/memories) with advanced photography analytics and metadata tools.
 
 **App ID:** `memories_power_tools`  
-**Current version:** `0.9.3` (Equipment & Statistics)  
+**Current version:** `0.10.0` (Equipment & Statistics)  
 **License:** AGPL-3.0-or-later
 
 ## Current state
@@ -15,6 +15,7 @@ A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/m
 - **Photos** – thumbnail grid for the current filters, drill-down from every chart bar, lightbox with an optional EXIF line; open in Files or Memories (setting).
 - **RAW & JPEG** – pairs (same folder, same name) count and show once; optional edited exports instead of the camera JPEG.
 - **EXIF index** (optional) – lens names and 35mm values read from the files with exiftool for what Memories does not keep: `occ memories_power_tools:index` (see the Settings tab).
+- **Lens corrections** – a wrongly identified lens can be shown under its correct name (Equipment tab -> "Correct name"); the photo files are not changed.
 - Settings (per user): Olympus/OM System merge, hide smartphones / action cams, lens name rules; lens diagnostics.
 - Read-only. No metadata is written, no Memories tables are modified.
 

@@ -23,18 +23,18 @@ final class ExifIndexService {
      * Version of the list of fields that is read. Raise it when the list changes: rows with an older version
      * are read again by the next run (no --mode=all or --force needed).
      */
-    public const EXTRACTOR_VERSION = 1;
+    public const EXTRACTOR_VERSION = 2;
 
     /** exiftool arguments: names come print-converted, numbers raw (#) */
     private const TAG_ARGS = [
-        '-LensModel', '-LensID', '-LensType', '-Lens', '-LensInfo#',
+        '-LensModel', '-LensID', '-LensType', '-LensType2', '-LensType3', '-LensSpec', '-Lens', '-LensInfo#',
         '-MinFocalLength#', '-MaxFocalLength#', '-MaxApertureAtMinFocal#', '-MaxApertureAtMaxFocal#',
         '-FocalLengthIn35mmFormat#', '-ScaleFactor35efl#', '-FocalPlaneDiagonal#',
     ];
 
     /** keys that may be stored and merged into the Memories EXIF */
     public const KEYS = [
-        'LensModel', 'LensID', 'LensType', 'Lens', 'LensInfo',
+        'LensModel', 'LensID', 'LensType', 'LensType2', 'LensType3', 'LensSpec', 'Lens', 'LensInfo',
         'MinFocalLength', 'MaxFocalLength', 'MaxApertureAtMinFocal', 'MaxApertureAtMaxFocal',
         'FocalLengthIn35mmFormat', 'ScaleFactor35efl', 'FocalPlaneDiagonal',
     ];

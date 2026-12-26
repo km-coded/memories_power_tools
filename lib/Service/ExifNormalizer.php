@@ -64,12 +64,12 @@ final class ExifNormalizer {
     ];
 
     /** EXIF keys that may carry the lens, in order of preference (names / codes, not LensInfo). */
-    private const LENS_KEYS = ['LensModel', 'Lens', 'LensID', 'LensType', 'LensSpec'];
+    private const LENS_KEYS = ['LensModel', 'Lens', 'LensID', 'LensType', 'LensType2', 'LensType3', 'LensSpec'];
 
     public function __construct(private DeviceClassifier $classifier) {
     }
 
-    public function fromExif(array $exif, mixed $datetaken = null, mixed $epoch = null, ?UserSettings $settings = null): Shot {
+    public function fromExif(array $exif, mixed $datetaken = null, mixed $epoch = null, ?UserSettings $settings = null, ?LensCorrections $corrections = null): Shot {
         $settings ??= new UserSettings();
 
         $rawMake = $this->str($exif['Make'] ?? null) ?? '';
@@ -103,7 +103,7 @@ final class ExifNormalizer {
             body: $body !== '' ? $body : null,
             make: $make !== '' ? $make : null,
             model: $model !== '' ? $model : null,
-            lens: $lens,
+            lens: $corrections !== null ? $corrections->apply($lens, $make !== '' ? $make : null, $model !== '' ? $model : null) : $lens,
             focal: $focal,
             focal35: $focal35,
             aperture: $this->range($aperture, 0.7, 128.0),

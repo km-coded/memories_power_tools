@@ -23,6 +23,7 @@ final class AnalyticsService {
         private ExifNormalizer $normalizer,
         private SettingsService $settingsService,
         private FileGroupingService $grouping,
+        private LensCorrectionService $lensFix,
         ICacheFactory $cacheFactory,
     ) {
         $this->cache = $cacheFactory->createLocal('memories_power_tools');
@@ -34,7 +35,8 @@ final class AnalyticsService {
      */
     public function analyze(string $uid, array $filters, string $scopeMode, bool $refresh): array {
         $settings = $this->settingsService->get($uid);
-        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filters, $scopeMode, $settings->analysisArray()]));
+        $corrections = $this->lensFix->forUser($uid);
+        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filters, $scopeMode, $settings->analysisArray(), $corrections->fingerprint()]));
         if (!$refresh) {
             $hit = $this->cache->get($key);
             if (is_string($hit)) {
@@ -70,7 +72,7 @@ final class AnalyticsService {
             }
 
             $exif = $this->repository->enrich($exif, $row['x_data'] ?? null);
-            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
+            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings, $corrections);
             $devices[$shot->device]++;
             if ($shot->device === DeviceClassifier::SMARTPHONE && $settings->excludeSmartphones) {
                 $excluded[DeviceClassifier::SMARTPHONE]++;

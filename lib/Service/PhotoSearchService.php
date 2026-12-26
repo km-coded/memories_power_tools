@@ -25,6 +25,7 @@ final class PhotoSearchService {
         private ExifNormalizer $normalizer,
         private SettingsService $settingsService,
         private FileGroupingService $grouping,
+        private LensCorrectionService $lensFix,
         private IDBConnection $db,
         ICacheFactory $cacheFactory,
     ) {
@@ -37,7 +38,8 @@ final class PhotoSearchService {
         $settings = $this->settingsService->get($uid);
         $scope = $this->repository->resolveScope($uid, $scopeMode, $settings->includeShared, $settings->useExifIndex);
 
-        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filter->toArray(), $scopeMode, $settings->analysisArray()]));
+        $corrections = $this->lensFix->forUser($uid);
+        $key = self::CACHE_VERSION . ':' . md5((string)json_encode([$uid, $filter->toArray(), $scopeMode, $settings->analysisArray(), $corrections->fingerprint()]));
         $ids = null;
         $ts = [];
         $comp = [];
@@ -55,7 +57,7 @@ final class PhotoSearchService {
             }
         }
         if (!$cached) {
-            [$ids, $ts, $comp, $badges] = $this->collect($scope, $filter, $settings);
+            [$ids, $ts, $comp, $badges] = $this->collect($scope, $filter, $settings, $corrections);
             if (count($ids) <= self::MAX_CACHED) {
                 $json = json_encode(['ids' => $ids, 'ts' => $ts, 'comp' => $comp, 'badges' => $badges]);
                 if ($json !== false) {
@@ -77,7 +79,7 @@ final class PhotoSearchService {
         $sliceTs = array_slice($ts, $offset, $limit);
         $storages = array_values(array_unique(array_map(static fn (array $s): int => $s['storage'], $scope['sources'])));
         $info = $this->describe($sliceIds, $scope, $storages);
-        $exif = $this->exifFor($sliceIds, $settings, $storages);
+        $exif = $this->exifFor($sliceIds, $settings, $storages, $corrections);
         $dayIds = $this->dayIdsFor($sliceIds, $storages);
         $roots = $settings->memoriesRoot !== '' ? [$settings->memoriesRoot] : $this->repository->timelineRoots($uid);
 
@@ -121,7 +123,7 @@ final class PhotoSearchService {
      * @param array{mode:string,storage:int,paths:list<string>} $scope
      * @return array{0:list<int>,1:list<int>,2:array<int,int>,3:array<int,list<string>>} ids, timestamps (newest first), companions, badges
      */
-    private function collect(array $scope, ShotFilter $filter, UserSettings $settings): array {
+    private function collect(array $scope, ShotFilter $filter, UserSettings $settings, LensCorrections $corrections): array {
         $ids = [];
         $ts = [];
         $comp = [];
@@ -139,7 +141,7 @@ final class PhotoSearchService {
                 continue;
             }
             $exif = $this->repository->enrich($exif, $row['x_data'] ?? null);
-            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
+            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings, $corrections);
             if ($shot->device === DeviceClassifier::SMARTPHONE && $settings->excludeSmartphones) {
                 continue;
             }
@@ -250,7 +252,7 @@ final class PhotoSearchService {
      * @param list<int> $ids
      * @return array<int,array{display:array<string,string>}>
      */
-    private function exifFor(array $ids, UserSettings $settings, array $storages): array {
+    private function exifFor(array $ids, UserSettings $settings, array $storages, LensCorrections $corrections): array {
         if ($ids === []) {
             return [];
         }
@@ -274,7 +276,7 @@ final class PhotoSearchService {
                 continue;
             }
             $exif = $this->repository->enrich($exif, $indexData[(int)$row['fileid']] ?? null);
-            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings);
+            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings, $corrections);
             $out[(int)$row['fileid']] = ['display' => $this->display($shot)];
         }
         $result->closeCursor();

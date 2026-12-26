@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0
+
+- Lens corrections: "Correct name" on a lens card in the Equipment tab shows the detected lens under the correct name everywhere (statistics, filters, photo list, viewer line). Optionally only for the make / body currently selected in the filter. Corrections are listed (and can be removed) in Settings -> Lens corrections. They live in their own table `mpt_lens_fix` (per user, created by `occ upgrade`), so re-reading the EXIF index never overwrites them; the photo files are not changed.
+- EXIF index: additionally reads `LensSpec`, `LensType2` and `LensType3` (they help to tell third-party lenses apart, e.g. Tamron / Sigma on Sony E). The field list version is now 2: the next `occ memories_power_tools:index` run reads the existing rows again (Settings shows them as "outdated").
+- Lens detection also considers `LensType2` / `LensType3`.
+
 ## 0.9.3
 
 - The make filter always lists every make, also when a lens is selected, so switching from one make to another takes one step. Choosing a make still resets the model, drops a lens that was never used with that make, and narrows the model and lens lists to what exists for it.

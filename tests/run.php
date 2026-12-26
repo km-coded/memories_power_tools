@@ -10,6 +10,7 @@ use OCA\MemoriesPowerTools\Service\DeviceClassifier;
 use OCA\MemoriesPowerTools\Service\ExifIndexService;
 use OCA\MemoriesPowerTools\Service\ExifNormalizer;
 use OCA\MemoriesPowerTools\Service\FileGroupingService;
+use OCA\MemoriesPowerTools\Service\LensCorrections;
 use OCA\MemoriesPowerTools\Service\MemoriesExifRepository;
 use OCA\MemoriesPowerTools\Service\Scales;
 use OCA\MemoriesPowerTools\Service\Shot;
@@ -156,6 +157,24 @@ same('unset camera clock (1970) is ignored', null, $norm->fromExif(['Make' => 'S
 
 $shot = new Shot('b', 'm', 'x', null, 50.0, null, 8.0, 100, 1 / 125, null);
 near('exposure value at ISO 100', 12.966, $shot->ev100(), 0.01);
+
+// ---------------------------------------------------------------- lens corrections
+$fix = new LensCorrections([
+    ['match' => 'Sony FE 28-200mm', 'make' => '*', 'model' => '*', 'name' => 'Tamron 28-200mm F2.8-5.6 Di III RXD A071'],
+    ['match' => 'Sony FE 28-200mm', 'make' => 'Sony', 'model' => 'A7 II', 'name' => 'Tamron 28-200mm A071 (A7 II)'],
+]);
+same('correction: any body', 'Tamron 28-200mm F2.8-5.6 Di III RXD A071', $fix->apply('Sony FE 28-200mm', 'Sony', 'A7 IV'));
+same('correction: body specific wins', 'Tamron 28-200mm A071 (A7 II)', $fix->apply('Sony FE 28-200mm', 'Sony', 'A7 II'));
+same('correction: case and spaces ignored', 'Tamron 28-200mm F2.8-5.6 Di III RXD A071', $fix->apply('  sony  fe 28-200MM ', null, null));
+same('correction: other lens untouched', 'FE 35mm F2.8', $fix->apply('FE 35mm F2.8', 'Sony', 'A7 II'));
+same('correction: unknown lens stays unknown', null, $fix->apply(null, 'Sony', 'A7 II'));
+check('fingerprint changes with the rules', $fix->fingerprint() !== (new LensCorrections())->fingerprint());
+same('fingerprint without rules', '-', (new LensCorrections())->fingerprint());
+same('normalizer applies the correction', 'Tamron 28-200mm F2.8-5.6 Di III RXD A071',
+    $norm->fromExif(['Make' => 'SONY', 'Model' => 'ILCE-7M4', 'LensModel' => 'Sony FE 28-200mm'], null, null, null, $fix)->lens);
+same('normalizer: LensType2 is used', 'Tamron 17-70mm F2.8 Di III-A VC RXD B070', $norm->fromExif(['Make' => 'SONY', 'LensType2' => 'Tamron 17-70mm F2.8 Di III-A VC RXD B070'])->lens);
+check('index reads the extra lens fields', in_array('LensSpec', ExifIndexService::KEYS, true) && in_array('LensType2', ExifIndexService::KEYS, true));
+check('field list version was raised', ExifIndexService::EXTRACTOR_VERSION >= 2);
 
 // ---------------------------------------------------------------- RAW / JPEG matching
 same('name candidates', ['sam_9677', 'sam'], callPrivate(FileGroupingService::class, 'nameCandidates', 'sam_9677'));

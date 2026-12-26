@@ -5,6 +5,7 @@ namespace OCA\MemoriesPowerTools\Controller;
 
 use OCA\MemoriesPowerTools\Service\DiagnosticsService;
 use OCA\MemoriesPowerTools\Service\ExifIndexService;
+use OCA\MemoriesPowerTools\Service\LensCorrectionService;
 use OCA\MemoriesPowerTools\Service\SettingsService;
 use OCA\MemoriesPowerTools\Service\UserSettings;
 use OCP\AppFramework\Controller;
@@ -23,6 +24,7 @@ class SettingsController extends Controller {
         private SettingsService $settings,
         private DiagnosticsService $diagnostics,
         private ExifIndexService $exifIndex,
+        private LensCorrectionService $lensFix,
         private LoggerInterface $logger,
     ) {
         parent::__construct($appName, $request);
@@ -92,6 +94,42 @@ class SettingsController extends Controller {
                 Http::STATUS_INTERNAL_SERVER_ERROR,
             );
         }
+    }
+
+    /** The user's lens corrections. */
+    #[NoAdminRequired]
+    public function lensFixes(): JSONResponse {
+        $user = $this->userSession->getUser();
+        if ($user === null) {
+            return $this->unauthorized();
+        }
+        return new JSONResponse(['rules' => $this->lensFix->list($user->getUID())]);
+    }
+
+    /** Creates or changes a lens correction. */
+    #[NoAdminRequired]
+    public function saveLensFix(string $lens = '', string $name = '', string $make = '*', string $model = '*'): JSONResponse {
+        $user = $this->userSession->getUser();
+        if ($user === null) {
+            return $this->unauthorized();
+        }
+        try {
+            $this->lensFix->save($user->getUID(), $lens, $name, $make, $model);
+        } catch (\InvalidArgumentException $e) {
+            return new JSONResponse(['error' => 'bad_request', 'message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+        }
+        return new JSONResponse(['rules' => $this->lensFix->list($user->getUID())]);
+    }
+
+    /** Removes a lens correction. */
+    #[NoAdminRequired]
+    public function removeLensFix(int $id): JSONResponse {
+        $user = $this->userSession->getUser();
+        if ($user === null) {
+            return $this->unauthorized();
+        }
+        $this->lensFix->delete($user->getUID(), $id);
+        return new JSONResponse(['rules' => $this->lensFix->list($user->getUID())]);
     }
 
     /** State of the optional EXIF index (table, rows, exiftool). */
