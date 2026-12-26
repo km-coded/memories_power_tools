@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- Metadata correction per photo: select one or several photos ("Select photos" in the photo list) and "Edit metadata", or open a photo and use "Edit metadata". The correction sets lens name, focal length (single value, or range for zooms) and aperture of the photo. It wins over folder rules and the EXIF index; the files are not changed. Table `mpt_photo_fix`.
+- The button in the viewer is shown when the lens or the camera is unknown; a setting shows it for every photo.
+- Lens names and focal / aperture ranges come from the Lensfun database: `occ memories_power_tools:lensfun:update` downloads it from GitHub (lensfun/lensfun, CC BY-SA 3.0). The dialog suggests names from it. Lens profiles (distortion, TCA, vignetting) are not used yet.
+
 ## 0.11.1
 
 - Removed the folder field from the filter bar (it belonged to the lens correction). The folder is entered in "Correct name" only, where it is needed. Folder suggestions still appear there.

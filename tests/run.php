@@ -11,6 +11,8 @@ use OCA\MemoriesPowerTools\Service\ExifIndexService;
 use OCA\MemoriesPowerTools\Service\ExifNormalizer;
 use OCA\MemoriesPowerTools\Service\FileGroupingService;
 use OCA\MemoriesPowerTools\Service\LensCorrections;
+use OCA\MemoriesPowerTools\Service\LensfunDb;
+use OCA\MemoriesPowerTools\Service\PhotoFixes;
 use OCA\MemoriesPowerTools\Service\MemoriesExifRepository;
 use OCA\MemoriesPowerTools\Service\Scales;
 use OCA\MemoriesPowerTools\Service\Shot;
@@ -190,6 +192,27 @@ same('folder rule is case insensitive', 'Tamron 28-200mm A071', $fo->apply('sony
 same('unknown lens in folder is named', 'Tamron 28-200mm A071', (new LensCorrections([['match' => '*', 'folder' => 'Konzerte/Astro', 'name' => 'Tamron 28-200mm A071']]))->apply(null, 'Sony', 'A7 IV', 'Konzerte/Astro/a.arw'));
 same('old everywhere rule still works', 'X', (new LensCorrections([['match' => 'A', 'name' => 'X']]))->apply('A', null, null, 'any/where.arw'));
 check('path needed only with folder rules', $fo->usesPaths() && !(new LensCorrections([['match' => 'A', 'name' => 'X']]))->usesPaths());
+
+// ---------------------------------------------------------------- per-photo corrections
+$pf = new PhotoFixes([42 => ['lens' => 'Tamron 28-200mm A071', 'focal_min' => 24.0, 'focal_max' => 24.0, 'aperture' => 3.5]]);
+$fixed = $pf->apply(['LensModel' => 'Sony FE 28-200mm', 'FocalLength' => 50], 42);
+same('photo fix sets the lens name', 'Tamron 28-200mm A071', $fixed['LensModel']);
+same('photo fix sets the aperture', 3.5, $fixed['FNumber']);
+same('photo fix moves focal length into the fixed range', 24.0, $fixed['FocalLength']);
+same('photo without fix untouched', 'Sony FE 28-200mm', $pf->apply(['LensModel' => 'Sony FE 28-200mm'], 43)['LensModel']);
+check('photo fix wins over folder rules', $pf->has(42) && !$pf->has(43));
+$zoom = new PhotoFixes([7 => ['lens' => 'Tamron 28-200mm A071', 'focal_min' => 28.0, 'focal_max' => 200.0, 'aperture' => 2.8]]);
+same('zoom keeps a focal length inside the range', 85.0, $zoom->apply(['FocalLength' => 85], 7)['FocalLength']);
+
+// ---------------------------------------------------------------- Lensfun parsing
+$xml = '<lensfun><lens><maker>Tamron</maker><model>Tamron 28-200mm F/2.8-5.6 Di III RXD</model><model lang="de">x</model><mount>Sony E</mount><focal min="28" max="200"/><aperture min="2.8" max="5.6"/></lens>'
+    . '<lens><maker>Samyang</maker><model>Samyang 24mm F3.5</model><focal value="24"/><aperture value="3.5"/></lens>'
+    . '<lens><maker>NoFocal</maker><model>bad</model></lens></lensfun>';
+$lenses = LensfunDb::parse($xml);
+same('lensfun: lenses without focal range are skipped', 2, count($lenses));
+same('lensfun: zoom name without language tag', 'Tamron 28-200mm F/2.8-5.6 Di III RXD', $lenses[0]['maker'] . ' ' . $lenses[0]['model']);
+same('lensfun: zoom focal range', [28.0, 200.0], [$lenses[0]['fmin'], $lenses[0]['fmax']]);
+same('lensfun: prime uses the single value', [24.0, 24.0], [$lenses[1]['fmin'], $lenses[1]['fmax']]);
 
 // ---------------------------------------------------------------- RAW / JPEG matching
 same('name candidates', ['sam_9677', 'sam'], callPrivate(FileGroupingService::class, 'nameCandidates', 'sam_9677'));

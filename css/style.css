@@ -207,3 +207,9 @@
 .mpt-suggest-item { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 6px 10px; border: none; border-radius: 0; background: transparent; text-align: left; cursor: pointer; font-size: 13px; }
 .mpt-suggest-item:hover { background: var(--color-background-hover); }
 .mpt-suggest-count { color: var(--color-text-maxcontrast); }
+
+.mpt-tile-selected { outline: 3px solid var(--color-primary-element); outline-offset: -3px; }
+.mpt-tile-check { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--color-primary-element); color: var(--color-primary-element-text); font-size: 14px; line-height: 22px; text-align: center; }
+.mpt-meta-dialog { position: fixed; inset: 0; z-index: 100001; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); }
+.mpt-meta-box { width: min(640px, 94vw); max-height: 90vh; overflow-y: auto; padding: 22px; border-radius: var(--border-radius-large); background: var(--color-main-background); color: var(--color-main-text); }
+.mpt-meta-box h2 { margin-top: 0; }

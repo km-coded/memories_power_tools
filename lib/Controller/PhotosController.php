@@ -4,7 +4,9 @@ declare(strict_types=1);
 namespace OCA\MemoriesPowerTools\Controller;
 
 use OCA\MemoriesPowerTools\Service\LensCorrectionService;
+use OCA\MemoriesPowerTools\Service\PhotoFixService;
 use OCA\MemoriesPowerTools\Service\PhotoSearchService;
+use OCA\MemoriesPowerTools\Service\LensfunDb;
 use OCA\MemoriesPowerTools\Service\ShotFilter;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Controller;
@@ -24,6 +26,8 @@ class PhotosController extends Controller {
         private IAppManager $appManager,
         private IDBConnection $db,
         private PhotoSearchService $photos,
+        private PhotoFixService $photoFix,
+        private LensfunDb $lensfun,
         private LoggerInterface $logger,
     ) {
         parent::__construct($appName, $request);
@@ -107,6 +111,44 @@ class PhotosController extends Controller {
         }
 
         return new JSONResponse($result);
+    }
+
+    /** Sets the metadata correction for one or several photos. Body: ids (list), lens, focal_min, focal_max, aperture */
+    #[NoAdminRequired]
+    public function saveFix(array $ids = [], string $lens = '', float $focal_min = 0, float $focal_max = 0, float $aperture = 0): JSONResponse {
+        $user = $this->userSession->getUser();
+        if ($user === null) {
+            return new JSONResponse(['error' => 'unauthorized', 'message' => 'Not logged in.'], Http::STATUS_UNAUTHORIZED);
+        }
+        try {
+            $n = $this->photoFix->save($user->getUID(), array_map('intval', $ids), $lens, $focal_min, $focal_max, $aperture);
+        } catch (\InvalidArgumentException $e) {
+            return new JSONResponse(['error' => 'bad_request', 'message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
+        }
+        return new JSONResponse(['saved' => $n]);
+    }
+
+    /** Removes the metadata correction of one or several photos. */
+    #[NoAdminRequired]
+    public function removeFix(array $ids = []): JSONResponse {
+        $user = $this->userSession->getUser();
+        if ($user === null) {
+            return new JSONResponse(['error' => 'unauthorized', 'message' => 'Not logged in.'], Http::STATUS_UNAUTHORIZED);
+        }
+        return new JSONResponse(['removed' => $this->photoFix->remove($user->getUID(), array_map('intval', $ids))]);
+    }
+
+    /** Lens names and focal / aperture ranges from the Lensfun database. */
+    #[NoAdminRequired]
+    public function lensfunSearch(string $q = ''): JSONResponse {
+        $user = $this->userSession->getUser();
+        if ($user === null) {
+            return new JSONResponse(['error' => 'unauthorized', 'message' => 'Not logged in.'], Http::STATUS_UNAUTHORIZED);
+        }
+        return new JSONResponse([
+            'status' => $this->lensfun->status(),
+            'lenses' => mb_strlen(trim($q)) >= 2 ? $this->lensfun->search(mb_substr($q, 0, 120)) : [],
+        ]);
     }
 
     private function num(string $v, int $min, int $max): ?int {

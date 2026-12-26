@@ -55,6 +55,7 @@ class SettingsController extends Controller {
         string $editedMode = 'off',
         bool $includeShared = true,
         bool $useExifIndex = true,
+        bool $metaButtonAlways = false,
     ): JSONResponse {
         $user = $this->userSession->getUser();
         if ($user === null) {
@@ -73,6 +74,7 @@ class SettingsController extends Controller {
             editedMode: $editedMode,
             includeShared: $includeShared,
             useExifIndex: $useExifIndex,
+            metaButtonAlways: $metaButtonAlways,
         );
         $this->settings->save($user->getUID(), $settings);
         return new JSONResponse($settings->toArray());

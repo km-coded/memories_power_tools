@@ -40,6 +40,9 @@
         var urlGrouping = root.dataset.urlGrouping;
         var urlExifIndex = root.dataset.urlExifindex;
         var urlLensFix = root.dataset.urlLensfix;
+        var urlPhotoFix = root.dataset.urlPhotofix;
+        var urlPhotoFixRemove = root.dataset.urlPhotofixRemove;
+        var urlLensfun = root.dataset.urlLensfun;
         var urlFolders = root.dataset.urlFolders;
         var urlPhotos = root.dataset.urlPhotos;
         var urlPreview = root.dataset.urlPreview;
@@ -64,6 +67,10 @@
             drill: null,
             folder: '',
             folderSuggest: null,
+            selecting: false,
+            selected: {},
+            meta: null,
+            lensfunStatus: null,
             group: { q: '', loading: false, error: null, data: null },
             exifIdx: { loading: false, error: null, data: null },
             lensFix: { rules: [], editing: null, name: '', bodyOnly: false, saving: false, error: null },
@@ -114,13 +121,15 @@
                     editedMode: d.editedMode || 'off',
                     includeShared: d.includeShared !== false,
                     useExifIndex: d.useExifIndex !== false,
+                    metaButtonAlways: !!d.metaButtonAlways,
                 }),
             }).then(function (st) {
                 var before = state.settings || {};
                 if (before.mergeOlympusOm !== st.mergeOlympusOm || before.excludeSmartphones !== st.excludeSmartphones
                     || before.excludeActionCams !== st.excludeActionCams
                     || before.rawMode !== st.rawMode || before.editedMode !== st.editedMode
-                    || before.includeShared !== st.includeShared || before.useExifIndex !== st.useExifIndex) {
+                    || before.includeShared !== st.includeShared || before.useExifIndex !== st.useExifIndex
+                    || before.metaButtonAlways !== st.metaButtonAlways) {
                     state.photos.key = null;
                 }
                 state.settings = st;
@@ -815,11 +824,16 @@
         }
 
         function photoTile(it, index) {
+            var sel = !!state.selected[it.id];
             return h('button', {
-                type: 'button', class: 'mpt-tile',
+                type: 'button', class: 'mpt-tile' + (sel ? ' mpt-tile-selected' : ''),
                 title: it.name + (it.taken ? ' · ' + it.taken : ''),
-                onclick: function () { openLightbox(index); },
+                'aria-pressed': state.selecting ? (sel ? 'true' : 'false') : null,
+                onclick: function () {
+                    if (state.selecting) { toggleSelect(it); } else { openLightbox(index); }
+                },
             }, [
+                state.selecting ? h('span', { class: 'mpt-tile-check', text: sel ? '✓' : '' }) : null,
                 h('img', { src: previewUrl(it.preview_id || it.id, 256), alt: it.name, loading: 'lazy', decoding: 'async' }),
                 fileExt(it.name) ? h('span', { class: 'mpt-tile-ext', text: fileExt(it.name) }) : null,
                 (it.badges && it.badges.length) ? h('span', { class: 'mpt-tile-badges' }, it.badges.map(function (b) {
@@ -890,6 +904,7 @@
             var cap = h('div', { class: 'mpt-lb-cap', title: 'Click to show / hide file and folder id', onclick: function () { tech = !tech; show(idx); } });
             var open = h('a', { class: 'mpt-btn', target: '_blank', rel: 'noopener' });
             var openRaw = h('a', { class: 'mpt-btn', target: '_blank', rel: 'noopener', text: 'Open RAW in Files' });
+            var editBtn = h('button', { class: 'mpt-btn', type: 'button', text: 'Edit metadata', onclick: function () { editMetaFor([ph.items[idx]]); } });
             var stage = h('div', { class: 'mpt-lb-stage' }, pos === 'above' ? [info, img] : [img, info]);
 
             function show(i) {
@@ -907,6 +922,8 @@
                 open.textContent = target.label;
                 open.setAttribute('href', target.url);
                 open.setAttribute('title', target.url);
+                var showEdit = needsMeta(it) || (state.settings && state.settings.metaButtonAlways);
+                editBtn.style.display = showEdit ? '' : 'none';
                 if (it.raw_id) { openRaw.style.display = ''; openRaw.setAttribute('href', fileUrl(it.raw_id)); }
                 else { openRaw.style.display = 'none'; }
                 if (i >= ph.items.length - 4) { loadPhotos(false); }
@@ -925,12 +942,137 @@
                 h('button', { class: 'mpt-lb-btn mpt-lb-prev', type: 'button', 'aria-label': 'Previous', text: '‹', onclick: function () { show(idx - 1); } }),
                 h('button', { class: 'mpt-lb-btn mpt-lb-next', type: 'button', 'aria-label': 'Next', text: '›', onclick: function () { show(idx + 1); } }),
                 stage,
-                h('div', { class: 'mpt-lb-bar' }, [cap, open, openRaw]),
+                h('div', { class: 'mpt-lb-bar' }, [cap, open, openRaw, editBtn]),
             ]);
             state.lb = { el: el, onKey: onKey };
             document.addEventListener('keydown', onKey);
             document.body.append(el);
             show(start);
+        }
+
+        function toggleSelect(it) {
+            if (state.selected[it.id]) { delete state.selected[it.id]; } else { state.selected[it.id] = it; }
+            render();
+        }
+        function selectedIds() { return Object.keys(state.selected).map(Number); }
+
+        /** Metadata editing is offered when the lens or the camera of the photo is unknown (or always, if set). */
+        function needsMeta(it) {
+            var ex = it.exif || {};
+            return !ex.lens || !ex.camera;
+        }
+
+        function editMetaFor(items) {
+            var first = items[0] || {};
+            var ex = first.exif || {};
+            state.meta = {
+                ids: items.map(function (x) { return x.id; }),
+                count: items.length,
+                lens: items.length === 1 && ex.lens ? ex.lens : '',
+                focalMin: '', focalMax: '', aperture: '',
+                error: null, saving: false, suggest: [],
+            };
+            render();
+        }
+
+        function lensfunSearch(q) {
+            clearTimeout(state.meta && state.meta.timer);
+            if (!state.meta) { return; }
+            state.meta.timer = setTimeout(function () {
+                request(urlLensfun + '?q=' + encodeURIComponent(q)).then(function (d) {
+                    state.lensfunStatus = d.status || null;
+                    if (state.meta) { state.meta.suggest = d.lenses || []; render(); }
+                }).catch(function () {});
+            }, 250);
+        }
+
+        function pickSuggestion(s) {
+            var m = state.meta;
+            m.lens = s.name;
+            m.focalMin = s.fmin ? String(s.fmin) : '';
+            m.focalMax = s.fmax ? String(s.fmax) : '';
+            m.aperture = s.amin ? String(s.amin) : '';
+            m.suggest = [];
+            render();
+        }
+
+        function saveMeta() {
+            var m = state.meta;
+            var fmin = parseFloat(m.focalMin || '0'), fmax = parseFloat(m.focalMax || m.focalMin || '0');
+            var ap = parseFloat(m.aperture || '0');
+            if (!m.lens.trim()) { m.error = 'Enter the lens name.'; render(); return; }
+            if (!(fmin > 0)) { m.error = 'Enter the focal length (for a zoom: the range).'; render(); return; }
+            m.saving = true; m.error = null; render();
+            request(urlPhotoFix, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: m.ids, lens: m.lens.trim(), focal_min: fmin, focal_max: fmax, aperture: ap }),
+            }).then(function () {
+                state.meta = null;
+                state.selected = {};
+                state.selecting = false;
+                state.photos.key = null;
+                load(false);
+            }).catch(function (e) {
+                m.saving = false; m.error = e.message || String(e); render();
+            });
+        }
+
+        function removeMeta() {
+            var m = state.meta;
+            m.saving = true; render();
+            request(urlPhotoFixRemove, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: m.ids }),
+            }).then(function () {
+                state.meta = null; state.photos.key = null; load(false);
+            }).catch(function (e) {
+                m.saving = false; m.error = e.message || String(e); render();
+            });
+        }
+
+        function metaDialog() {
+            var m = state.meta;
+            if (!m) { return null; }
+            var lensIn = h('input', { type: 'text', class: 'mpt-input', spellcheck: 'false', placeholder: 'start typing, e.g. Tamron 28-200',
+                oninput: function (e) { m.lens = e.target.value; lensfunSearch(e.target.value); } });
+            lensIn.value = m.lens;
+            function num(key, label, placeholder) {
+                var i = h('input', { type: 'text', class: 'mpt-input', inputmode: 'decimal', placeholder: placeholder,
+                    oninput: function (e) { m[key] = e.target.value; } });
+                i.value = m[key];
+                return h('label', { class: 'mpt-field' }, [h('span', { text: label }), i]);
+            }
+            var sugg = m.suggest && m.suggest.length ? h('div', { class: 'mpt-suggest' }, m.suggest.map(function (s) {
+                return h('button', { type: 'button', class: 'mpt-suggest-item', onclick: function () { pickSuggestion(s); } }, [
+                    h('span', { text: s.name }),
+                    h('span', { class: 'mpt-suggest-count', text: (s.fmin === s.fmax ? s.fmin + ' mm' : s.fmin + '–' + s.fmax + ' mm') + (s.amin ? ' · f/' + s.amin : '') }),
+                ]);
+            })) : null;
+            var lfNote = state.lensfunStatus && !state.lensfunStatus.available
+                ? 'Lensfun database not loaded yet: run occ memories_power_tools:lensfun:update to get name suggestions.' : null;
+            return h('div', { class: 'mpt-lb mpt-meta-dialog', role: 'dialog', 'aria-modal': 'true',
+                onclick: function (e) { if (e.target === this) { state.meta = null; render(); } } }, [
+                h('div', { class: 'mpt-meta-box' }, [
+                    h('h2', { text: m.count === 1 ? 'Edit metadata' : 'Edit metadata for ' + m.count + ' photos' }),
+                    h('p', { class: 'mpt-meta', text: 'Only these photos change. Values are shown in statistics, filters and the viewer; the files are not modified.' }),
+                    h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Lens (name from Lensfun)' }), lensIn]),
+                    sugg,
+                    lfNote ? h('p', { class: 'mpt-meta', text: lfNote }) : null,
+                    h('div', { class: 'mpt-filters' }, [
+                        num('focalMin', 'Focal length from (mm)', 'e.g. 24'),
+                        num('focalMax', 'to (mm, zoom only)', 'e.g. 200'),
+                        num('aperture', 'Aperture (f)', 'e.g. 3.5'),
+                    ]),
+                    m.error ? h('p', { class: 'mpt-error-text', text: m.error }) : null,
+                    h('div', { class: 'mpt-btn-row' }, [
+                        h('button', { class: 'mpt-btn mpt-btn-primary', type: 'button', text: m.saving ? 'Saving…' : 'Save', onclick: saveMeta }),
+                        h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Remove correction', onclick: removeMeta }),
+                        h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Cancel', onclick: function () { state.meta = null; render(); } }),
+                    ]),
+                ]),
+            ]);
         }
 
         function setSort(sort) {
@@ -947,6 +1089,10 @@
                     d.label + ' ',
                     h('button', { type: 'button', class: 'mpt-chip-x', 'aria-label': 'Remove', text: '×', onclick: function () { state.drill = null; render(); ensurePhotos(); } }),
                 ]) : null,
+                h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: state.selecting ? 'Done selecting' : 'Select photos', onclick: function () {
+                    state.selecting = !state.selecting; if (!state.selecting) { state.selected = {}; } render(); } }),
+                state.selecting ? h('button', { class: 'mpt-btn mpt-btn-primary', type: 'button', text: 'Edit metadata (' + selectedIds().length + ')',
+                    onclick: function () { var its = Object.keys(state.selected).map(function (k) { return state.selected[k]; }); if (its.length) { editMetaFor(its); } } }) : null,
                 h('div', { class: 'mpt-seg' }, [
                     h('button', { type: 'button', class: state.photoSort === 'desc' ? 'active' : '', text: 'Newest first', onclick: function () { setSort('desc'); } }),
                     h('button', { type: 'button', class: state.photoSort === 'asc' ? 'active' : '', text: 'Oldest first', onclick: function () { setSort('asc'); } }),
@@ -1078,6 +1224,14 @@
                     fieldCheckbox('Camera', 'camera'), fieldCheckbox('Lens', 'lens'), fieldCheckbox('Focal length', 'focal'),
                     fieldCheckbox('Aperture', 'aperture'), fieldCheckbox('Shutter speed', 'shutter'), fieldCheckbox('ISO', 'iso'),
                     fieldCheckbox('Date taken', 'date'),
+                ]),
+                h('label', { class: 'mpt-setting mpt-setting-inline', for: 'mpt-metaAlways' }, [
+                    (function () {
+                        var c = h('input', { type: 'checkbox', id: 'mpt-metaAlways', onchange: function (e) { state.draft.metaButtonAlways = e.target.checked; state.saved = false; } });
+                        c.checked = !!state.draft.metaButtonAlways;
+                        return c;
+                    })(),
+                    h('span', { text: 'Show "Edit metadata" for every photo in the viewer (otherwise only when lens or camera is unknown)' }),
                 ]),
                 h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Memories root folder' }), root]),
                 h('p', { class: 'mpt-meta', text: 'Memories shows folders relative to its root folder (e.g. BILDER), so this part is cut from the path. Leave empty to use the root set in Memories; enter it here if the detection is wrong.' + detected }),
@@ -1279,7 +1433,7 @@
                 tabs,
                 state.loading && state.data ? h('div', { class: 'mpt-loading', text: 'Updating…' }) : null,
                 h('div', { class: 'mpt-content' + (state.loading ? ' mpt-dim' : '') }, content),
-            ].filter(Boolean); // replaceChildren(null) would render the text "null"
+            ].concat([metaDialog()]).filter(Boolean); // replaceChildren(null) would render the text "null"
             root.replaceChildren.apply(root, nodes);
         }
 

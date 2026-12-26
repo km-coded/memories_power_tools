@@ -39,6 +39,7 @@ final class UserSettings {
         public readonly bool $excludeActionCams = false,
         public readonly bool $includeShared = true,
         public readonly bool $useExifIndex = true,
+        public readonly bool $metaButtonAlways = false,
         string $lightboxInfo = 'below',
         array $infoFields = self::DEFAULT_INFO_FIELDS,
         string $openWith = 'files',
@@ -83,6 +84,7 @@ final class UserSettings {
             'excludeActionCams' => $this->excludeActionCams,
             'includeShared' => $this->includeShared,
             'useExifIndex' => $this->useExifIndex,
+            'metaButtonAlways' => $this->metaButtonAlways,
             'rawMode' => $this->rawMode,
             'editedMode' => $this->editedMode,
         ];
