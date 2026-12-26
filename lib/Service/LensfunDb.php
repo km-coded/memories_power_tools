@@ -51,6 +51,35 @@ final class LensfunDb {
      * @return int number of lenses stored
      * @throws \RuntimeException
      */
+    /** @return array{files:list<array{file:string,xml:bool,lenses:int,elements:int}>,lenses:int} */
+    public function diagnose(): array {
+        $tmp = tempnam(sys_get_temp_dir(), 'lensfun');
+        $files = [];
+        $total = 0;
+        try {
+            $this->http->newClient()->get(self::SOURCE, ['sink' => $tmp, 'timeout' => 120]);
+            $zip = new \ZipArchive();
+            if ($zip->open($tmp) !== true) {
+                throw new \RuntimeException('The Lensfun archive could not be opened.');
+            }
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = (string)$zip->getNameIndex($i);
+                if (!preg_match('~/data/db/[^/]+\.xml$~', $name)) {
+                    continue;
+                }
+                $xml = (string)$zip->getFromIndex($i);
+                $doc = @simplexml_load_string($xml);
+                $n = $doc === false ? 0 : count(self::parse($xml));
+                $total += $n;
+                $files[] = ['file' => basename($name), 'xml' => $doc !== false, 'lenses' => $n, 'elements' => $doc === false ? 0 : count($doc->lens)];
+            }
+            $zip->close();
+        } finally {
+            @unlink($tmp);
+        }
+        return ['files' => $files, 'lenses' => $total];
+    }
+
     public function update(): int {
         if (!class_exists(\ZipArchive::class)) {
             throw new \RuntimeException('PHP zip extension is missing.');

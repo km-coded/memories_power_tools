@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.2
+
+- `occ memories_power_tools:lensfun:update --diagnose`: shows, per Lensfun file, how many lens elements were found and how many are usable. Stores nothing.
+
 ## 0.12.1
 
 - Lensfun name suggestions no longer repeat the maker ("Tamron Tamron 28-200mm" -> "Tamron 28-200mm").
