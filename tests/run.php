@@ -176,6 +176,21 @@ same('normalizer: LensType2 is used', 'Tamron 17-70mm F2.8 Di III-A VC RXD B070'
 check('index reads the extra lens fields', in_array('LensSpec', ExifIndexService::KEYS, true) && in_array('LensType2', ExifIndexService::KEYS, true));
 check('field list version was raised', ExifIndexService::EXTRACTOR_VERSION >= 2);
 
+// ---------------------------------------------------------------- folder-based lens corrections
+$fo = new LensCorrections([
+    ['match' => 'Sony FE 28-200mm', 'folder' => 'Konzerte/Astro', 'name' => 'Tamron 28-200mm A071'],
+    ['match' => 'Sony FE 28-200mm', 'folder' => 'Konzerte', 'name' => 'Sony FE 28-200mm (Konzerte)'],
+]);
+same('correction applies in its folder', 'Tamron 28-200mm A071', $fo->apply('Sony FE 28-200mm', 'Sony', 'A7 IV', 'Konzerte/Astro/IMG_1.ARW'));
+same('deeper folder wins', 'Sony FE 28-200mm (Konzerte)', $fo->apply('Sony FE 28-200mm', 'Sony', 'A7 IV', 'Konzerte/Rock/IMG_2.ARW'));
+same('other folder keeps the name', 'Sony FE 28-200mm', $fo->apply('Sony FE 28-200mm', 'Sony', 'A7 IV', 'Urlaub/IMG_3.ARW'));
+same('folder name prefix is not a match', 'Sony FE 28-200mm', $fo->apply('Sony FE 28-200mm', 'Sony', 'A7 IV', 'Konzerte-Alt/IMG_4.ARW'));
+same('no path, folder rule does not apply', 'Sony FE 28-200mm', $fo->apply('Sony FE 28-200mm', 'Sony', 'A7 IV', null));
+same('folder rule is case insensitive', 'Tamron 28-200mm A071', $fo->apply('sony fe 28-200mm', null, null, 'konzerte/ASTRO/x.arw'));
+same('unknown lens in folder is named', 'Tamron 28-200mm A071', (new LensCorrections([['match' => '*', 'folder' => 'Konzerte/Astro', 'name' => 'Tamron 28-200mm A071']]))->apply(null, 'Sony', 'A7 IV', 'Konzerte/Astro/a.arw'));
+same('old everywhere rule still works', 'X', (new LensCorrections([['match' => 'A', 'name' => 'X']]))->apply('A', null, null, 'any/where.arw'));
+check('path needed only with folder rules', $fo->usesPaths() && !(new LensCorrections([['match' => 'A', 'name' => 'X']]))->usesPaths());
+
 // ---------------------------------------------------------------- RAW / JPEG matching
 same('name candidates', ['sam_9677', 'sam'], callPrivate(FileGroupingService::class, 'nameCandidates', 'sam_9677'));
 same('name candidates with suffixes', ['img_1-edit-2', 'img_1-edit', 'img_1', 'img'], callPrivate(FileGroupingService::class, 'nameCandidates', 'img_1-edit-2'));

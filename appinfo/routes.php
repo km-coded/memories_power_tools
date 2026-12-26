@@ -10,6 +10,7 @@ return [
         ['name' => 'settings#show', 'url' => '/api/settings', 'verb' => 'GET'],
         ['name' => 'settings#save', 'url' => '/api/settings', 'verb' => 'POST'],
         ['name' => 'settings#diagnostics', 'url' => '/api/diagnostics', 'verb' => 'GET'],
+        ['name' => 'settings#folders', 'url' => '/api/folders', 'verb' => 'GET'],
         ['name' => 'settings#lensFixes', 'url' => '/api/lensfix', 'verb' => 'GET'],
         ['name' => 'settings#saveLensFix', 'url' => '/api/lensfix', 'verb' => 'POST'],
         ['name' => 'settings#removeLensFix', 'url' => '/api/lensfix/{id}', 'verb' => 'DELETE'],

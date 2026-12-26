@@ -69,7 +69,7 @@ final class ExifNormalizer {
     public function __construct(private DeviceClassifier $classifier) {
     }
 
-    public function fromExif(array $exif, mixed $datetaken = null, mixed $epoch = null, ?UserSettings $settings = null, ?LensCorrections $corrections = null): Shot {
+    public function fromExif(array $exif, mixed $datetaken = null, mixed $epoch = null, ?UserSettings $settings = null, ?LensCorrections $corrections = null, ?string $path = null): Shot {
         $settings ??= new UserSettings();
 
         $rawMake = $this->str($exif['Make'] ?? null) ?? '';
@@ -103,7 +103,7 @@ final class ExifNormalizer {
             body: $body !== '' ? $body : null,
             make: $make !== '' ? $make : null,
             model: $model !== '' ? $model : null,
-            lens: $corrections !== null ? $corrections->apply($lens, $make !== '' ? $make : null, $model !== '' ? $model : null) : $lens,
+            lens: $corrections !== null ? $corrections->apply($lens, $make !== '' ? $make : null, $model !== '' ? $model : null, $path) : $lens,
             focal: $focal,
             focal35: $focal35,
             aperture: $this->range($aperture, 0.7, 128.0),

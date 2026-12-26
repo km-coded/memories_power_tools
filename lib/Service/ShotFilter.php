@@ -22,10 +22,14 @@ final class ShotFilter {
         public readonly ?int $hour = null,
         public readonly ?int $weekday = null,
         public readonly ?int $month = null,
+        public readonly ?string $folder = null,
     ) {
     }
 
-    public function matches(Shot $s): bool {
+    public function matches(Shot $s, ?string $path = null): bool {
+        if ($this->folder !== null && ($path === null || !LensCorrections::under($path, $this->folder))) {
+            return false;
+        }
         if ($this->make !== null && ($s->make ?? AnalyticsService::UNKNOWN) !== $this->make) {
             return false;
         }
@@ -83,7 +87,7 @@ final class ShotFilter {
             'make' => $this->make, 'model' => $this->model, 'lens' => $this->lens, 'year' => $this->year,
             'focal' => $this->focal, 'focal35' => $this->focal35, 'aperture' => $this->aperture,
             'iso' => $this->iso, 'shutter' => $this->shutter, 'ev' => $this->ev,
-            'hour' => $this->hour, 'weekday' => $this->weekday, 'month' => $this->month,
+            'hour' => $this->hour, 'weekday' => $this->weekday, 'month' => $this->month, 'folder' => $this->folder,
         ];
     }
 }

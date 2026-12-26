@@ -5,6 +5,7 @@ namespace OCA\MemoriesPowerTools\Controller;
 
 use OCA\MemoriesPowerTools\Service\DiagnosticsService;
 use OCA\MemoriesPowerTools\Service\ExifIndexService;
+use OCA\MemoriesPowerTools\Service\FolderService;
 use OCA\MemoriesPowerTools\Service\LensCorrectionService;
 use OCA\MemoriesPowerTools\Service\SettingsService;
 use OCA\MemoriesPowerTools\Service\UserSettings;
@@ -25,6 +26,7 @@ class SettingsController extends Controller {
         private DiagnosticsService $diagnostics,
         private ExifIndexService $exifIndex,
         private LensCorrectionService $lensFix,
+        private FolderService $folderService,
         private LoggerInterface $logger,
     ) {
         parent::__construct($appName, $request);
@@ -108,13 +110,13 @@ class SettingsController extends Controller {
 
     /** Creates or changes a lens correction. */
     #[NoAdminRequired]
-    public function saveLensFix(string $lens = '', string $name = '', string $make = '*', string $model = '*'): JSONResponse {
+    public function saveLensFix(string $lens = '', string $name = '', string $folder = '*', string $make = '*', string $model = '*'): JSONResponse {
         $user = $this->userSession->getUser();
         if ($user === null) {
             return $this->unauthorized();
         }
         try {
-            $this->lensFix->save($user->getUID(), $lens, $name, $make, $model);
+            $this->lensFix->save($user->getUID(), $lens, $name, $folder, $make, $model);
         } catch (\InvalidArgumentException $e) {
             return new JSONResponse(['error' => 'bad_request', 'message' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
         }
@@ -130,6 +132,25 @@ class SettingsController extends Controller {
         }
         $this->lensFix->delete($user->getUID(), $id);
         return new JSONResponse(['rules' => $this->lensFix->list($user->getUID())]);
+    }
+
+    /** Folders with photos whose path contains $q (for the folder filter). */
+    #[NoAdminRequired]
+    public function folders(string $q = '', string $scope = 'timeline'): JSONResponse {
+        $user = $this->userSession->getUser();
+        if ($user === null) {
+            return $this->unauthorized();
+        }
+        try {
+            $folders = $this->folderService->search($user->getUID(), $scope === 'all' ? 'all' : 'timeline', mb_substr($q, 0, 190));
+        } catch (\Throwable $e) {
+            $this->logger->error('memories_power_tools folder search failed: ' . $e->getMessage(), [
+                'app' => 'memories_power_tools',
+                'exception' => $e,
+            ]);
+            return new JSONResponse(['error' => 'folders_failed', 'message' => 'Folder search failed; see the Nextcloud log.'], Http::STATUS_INTERNAL_SERVER_ERROR);
+        }
+        return new JSONResponse(['folders' => $folders]);
     }
 
     /** State of the optional EXIF index (table, rows, exiftool). */

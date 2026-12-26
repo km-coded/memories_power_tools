@@ -138,6 +138,35 @@ final class MemoriesExifRepository {
     }
 
     /**
+     * Path of a file in the user's own file tree. Files of shared folders / external storage live in another
+     * storage under a different internal path; the matching source maps its prefix back to where it is mounted.
+     *
+     * @param array{sources:list<array{storage:int,prefix:string,virtual:string}>} $scope
+     */
+    public function virtualPath(array $scope, int $storage, string $path): string {
+        $best = null;
+        foreach ($scope['sources'] as $s) {
+            if ($s['storage'] !== $storage) {
+                continue;
+            }
+            $pre = $s['prefix'];
+            if ($pre === '' || $path === $pre || str_starts_with($path, $pre . '/')) {
+                if ($best === null || strlen($pre) > strlen($best['prefix'])) {
+                    $best = $s;
+                }
+            }
+        }
+        if ($best === null) {
+            return (string)preg_replace('#^files/#', '', $path);
+        }
+        $rest = $best['prefix'] === '' ? $path : substr($path, strlen($best['prefix']) + 1);
+        if ($best['virtual'] === '') {
+            return $rest;
+        }
+        return $rest === '' ? $best['virtual'] : $best['virtual'] . '/' . $rest;
+    }
+
+    /**
      * The user's Memories root folder(s) (setting `timelinePath`, ';' separated, no leading slash).
      *
      * @return list<string>

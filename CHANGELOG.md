@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- Lens corrections apply to a folder only: "Correct name" asks for the folder (prefilled from the folder filter), and only photos in that folder (and below) show the corrected name. Example: the lens detected as "Sony FE 28-200mm" in Konzerte/Astro is shown as the Tamron. Corrections made in 0.10.0 apply to everywhere and are listed as "everywhere (old rule)" - remove them if they are wrong.
+- Folder filter: a new "Folder" field in the filters (with suggestions of folders that contain photos) limits statistics, equipment lists and the photo list to one folder including its sub-folders.
+- Migration: `mpt_lens_fix` gets the column `scope_path`.
+
 ## 0.10.0
 
 - Lens corrections: "Correct name" on a lens card in the Equipment tab shows the detected lens under the correct name everywhere (statistics, filters, photo list, viewer line). Optionally only for the make / body currently selected in the filter. Corrections are listed (and can be removed) in Settings -> Lens corrections. They live in their own table `mpt_lens_fix` (per user, created by `occ upgrade`), so re-reading the EXIF index never overwrites them; the photo files are not changed.

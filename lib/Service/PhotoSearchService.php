@@ -79,7 +79,7 @@ final class PhotoSearchService {
         $sliceTs = array_slice($ts, $offset, $limit);
         $storages = array_values(array_unique(array_map(static fn (array $s): int => $s['storage'], $scope['sources'])));
         $info = $this->describe($sliceIds, $scope, $storages);
-        $exif = $this->exifFor($sliceIds, $settings, $storages, $corrections);
+        $exif = $this->exifFor($sliceIds, $settings, $storages, $corrections, array_map(static fn (array $i): string => $i['path'], $info));
         $dayIds = $this->dayIdsFor($sliceIds, $storages);
         $roots = $settings->memoriesRoot !== '' ? [$settings->memoriesRoot] : $this->repository->timelineRoots($uid);
 
@@ -129,9 +129,17 @@ final class PhotoSearchService {
         $comp = [];
         $badges = [];
         $groups = $this->grouping->build($scope, $settings);
+        $needPath = $filter->folder !== null || $corrections->usesPaths();
         foreach ($this->repository->iterate($scope) as $row) {
             if ($groups->isHidden((int)$row['fileid'])) {
                 continue; // represented by its RAW/JPEG partner
+            }
+            $vpath = null;
+            if ($needPath) {
+                $vpath = $this->repository->virtualPath($scope, (int)$row['storage'], (string)$row['path']);
+                if ($filter->folder !== null && !LensCorrections::under($vpath, $filter->folder)) {
+                    continue;
+                }
             }
             $exif = $row['exif'];
             if (is_string($exif)) {
@@ -141,14 +149,14 @@ final class PhotoSearchService {
                 continue;
             }
             $exif = $this->repository->enrich($exif, $row['x_data'] ?? null);
-            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings, $corrections);
+            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings, $corrections, $vpath);
             if ($shot->device === DeviceClassifier::SMARTPHONE && $settings->excludeSmartphones) {
                 continue;
             }
             if ($shot->device === DeviceClassifier::ACTION && $settings->excludeActionCams) {
                 continue;
             }
-            if (!$filter->matches($shot)) {
+            if (!$filter->matches($shot, $vpath)) {
                 continue;
             }
             $id = (int)$row['fileid'];
@@ -167,35 +175,6 @@ final class PhotoSearchService {
             array_multisort($ts, SORT_DESC, SORT_NUMERIC, $ids, SORT_DESC, SORT_NUMERIC);
         }
         return [$ids, $ts, $comp, $badges];
-    }
-
-    /**
-     * Path of a file in the user's own file tree. Files of shared folders / external storage live in another
-     * storage under a different internal path; the matching source maps its prefix back to where it is mounted.
-     *
-     * @param list<array{storage:int,prefix:string,virtual:string}> $sources
-     */
-    private function virtualPath(int $storage, string $path, array $sources): string {
-        $best = null;
-        foreach ($sources as $s) {
-            if ($s['storage'] !== $storage) {
-                continue;
-            }
-            $pre = $s['prefix'];
-            if ($pre === '' || $path === $pre || str_starts_with($path, $pre . '/')) {
-                if ($best === null || strlen($pre) > strlen($best['prefix'])) {
-                    $best = $s;
-                }
-            }
-        }
-        if ($best === null) {
-            return (string)preg_replace('#^files/#', '', $path);
-        }
-        $rest = $best['prefix'] === '' ? $path : substr($path, strlen($best['prefix']) + 1);
-        if ($best['virtual'] === '') {
-            return $rest;
-        }
-        return $rest === '' ? $best['virtual'] : $best['virtual'] . '/' . $rest;
     }
 
     /**
@@ -252,7 +231,7 @@ final class PhotoSearchService {
      * @param list<int> $ids
      * @return array<int,array{display:array<string,string>}>
      */
-    private function exifFor(array $ids, UserSettings $settings, array $storages, LensCorrections $corrections): array {
+    private function exifFor(array $ids, UserSettings $settings, array $storages, LensCorrections $corrections, array $paths = []): array {
         if ($ids === []) {
             return [];
         }
@@ -276,7 +255,7 @@ final class PhotoSearchService {
                 continue;
             }
             $exif = $this->repository->enrich($exif, $indexData[(int)$row['fileid']] ?? null);
-            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings, $corrections);
+            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings, $corrections, $paths[(int)$row['fileid']] ?? null);
             $out[(int)$row['fileid']] = ['display' => $this->display($shot)];
         }
         $result->closeCursor();
@@ -333,7 +312,7 @@ final class PhotoSearchService {
         $out = [];
         $result = $qb->executeQuery();
         while (($row = $result->fetch()) !== false) {
-            $path = $this->virtualPath((int)$row['storage'], (string)$row['path'], $scope['sources']);
+            $path = $this->repository->virtualPath($scope, (int)$row['storage'], (string)$row['path']);
             $out[(int)$row['fileid']] = [
                 'name' => mb_scrub((string)$row['name']),
                 'path' => mb_scrub($path),

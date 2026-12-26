@@ -40,6 +40,7 @@
         var urlGrouping = root.dataset.urlGrouping;
         var urlExifIndex = root.dataset.urlExifindex;
         var urlLensFix = root.dataset.urlLensfix;
+        var urlFolders = root.dataset.urlFolders;
         var urlPhotos = root.dataset.urlPhotos;
         var urlPreview = root.dataset.urlPreview;
         var urlFile = root.dataset.urlFile;
@@ -61,6 +62,8 @@
             diagLoading: false,
             diagError: null,
             drill: null,
+            folder: '',
+            folderSuggest: null,
             group: { q: '', loading: false, error: null, data: null },
             exifIdx: { loading: false, error: null, data: null },
             lensFix: { rules: [], editing: null, name: '', bodyOnly: false, saving: false, error: null },
@@ -171,7 +174,7 @@
             load(false);
         }
 
-        function saveLensFixes(items, name, make, model) {
+        function saveLensFixes(items, name, folder, make, model) {
             var fx = state.lensFix;
             fx.saving = true;
             fx.error = null;
@@ -182,7 +185,7 @@
                     return request(urlLensFix, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ lens: it.match, name: name, make: it.make === undefined ? make : it.make, model: it.model === undefined ? model : it.model }),
+                        body: JSON.stringify({ lens: it.match, name: name, folder: it.folder || folder, make: it.make === undefined ? make : it.make, model: it.model === undefined ? model : it.model }),
                     });
                 });
             });
@@ -213,46 +216,37 @@
         }
 
         function lensFixEditor(e, rulesHere) {
-            var fx = state.lensFix, f = state.filters;
-            var scopable = !!f.make && f.make !== UNKNOWN;
-            var scopeName = scopable ? (f.make + (f.model && f.model !== UNKNOWN ? ' ' + f.model : '')) : '';
+            var fx = state.lensFix;
+            var folder = fx.folder || state.folder || '';
             var input = h('input', {
                 type: 'text', class: 'mpt-input', spellcheck: 'false',
                 oninput: function (ev) { fx.name = ev.target.value; },
                 onkeydown: function (ev) { if (ev.key === 'Enter') { apply(); } },
             });
             input.value = fx.name;
+            var folderInput = h('input', {
+                type: 'text', class: 'mpt-input', spellcheck: 'false', placeholder: 'e.g. Konzerte/Astro',
+                oninput: function (ev) { fx.folder = ev.target.value.trim(); },
+            });
+            folderInput.value = folder;
+            fx.folder = folder;
 
             function apply() {
                 var name = (fx.name || '').trim();
+                var fld = (fx.folder || '').trim();
                 if (!name) { fx.error = 'Enter the correct lens name.'; render(); return; }
-                if (rulesHere.length) {
-                    saveLensFixes(rulesHere.map(function (r) { return { match: r.match, make: r.make, model: r.model }; }), name);
-                } else {
-                    saveLensFixes([{ match: e.key }], name, fx.bodyOnly && scopable ? f.make : '*', fx.bodyOnly && scopable && f.model && f.model !== UNKNOWN ? f.model : '*');
-                }
+                if (!fld) { fx.error = 'Enter the folder the correction applies to (e.g. Konzerte/Astro).'; render(); return; }
+                saveLensFixes([{ match: e.key, folder: fld }], name, fld, '*', '*');
             }
 
-            var box = null;
-            if (!rulesHere.length && scopable) {
-                box = h('label', { class: 'mpt-setting mpt-setting-inline' }, [
-                    (function () {
-                        var c = h('input', { type: 'checkbox', onchange: function (ev) { fx.bodyOnly = ev.target.checked; } });
-                        c.checked = fx.bodyOnly;
-                        return c;
-                    })(),
-                    h('span', { text: 'Only for ' + scopeName }),
-                ]);
-            }
             return h('div', { class: 'mpt-fix' }, [
-                h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: rulesHere.length ? 'Correct name (changes the existing correction)' : 'Correct name for "' + e.key + '"' }), input]),
-                rulesHere.length ? h('p', { class: 'mpt-meta', text: 'Corrected from: ' + rulesHere.map(function (r) { return r.match + ' (' + ruleScope(r) + ')'; }).join(', ') }) : null,
-                box,
+                h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Folder (this and sub-folders)' }), folderInput]),
+                h('label', { class: 'mpt-field mpt-field-wide' }, [h('span', { text: 'Correct name for "' + e.key + '" in this folder' }), input]),
+                h('p', { class: 'mpt-meta', text: 'Only the photos in this folder change. Other folders keep the detected name.' }),
                 fx.error ? h('p', { class: 'mpt-error-text', text: fx.error }) : null,
                 h('div', { class: 'mpt-btn-row' }, [
                     h('button', { class: 'mpt-btn mpt-btn-primary', type: 'button', text: fx.saving ? 'Saving…' : 'Save', onclick: apply }),
                     h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Cancel', onclick: function () { fx.editing = null; fx.error = null; render(); } }),
-                    rulesHere.length ? h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Remove correction', onclick: function () { removeLensFixes(rulesHere); } }) : null,
                 ]),
             ]);
         }
@@ -261,9 +255,10 @@
             var rules = state.lensFix.rules;
             var body = rules.length
                 ? h('table', { class: 'mpt-table' }, [
-                    h('thead', {}, h('tr', {}, ['Detected as', 'Shown as', 'Body', ''].map(function (t) { return h('th', { text: t }); }))),
+                    h('thead', {}, h('tr', {}, ['Folder', 'Detected as', 'Shown as', 'Body', ''].map(function (t) { return h('th', { text: t }); }))),
                     h('tbody', {}, rules.map(function (r) {
                         return h('tr', {}, [
+                            h('td', { text: r.folder === '*' ? 'everywhere (old rule)' : r.folder }),
                             h('td', { text: r.match }),
                             h('td', { text: r.name }),
                             h('td', { text: ruleScope(r) }),
@@ -273,7 +268,7 @@
                 ])
                 : h('p', { class: 'mpt-empty', text: 'No corrections yet. In the Equipment tab, use "Correct name" on a lens whose name is wrong.' });
             return card('Lens corrections', 'wrongly identified lenses', h('div', {}, [
-                h('p', { class: 'mpt-meta', text: 'A correction shows a detected lens name under the correct one in the statistics, filters, photo list and viewer. The photo files are not changed, and re-reading the EXIF index does not overwrite a correction.' }),
+                h('p', { class: 'mpt-meta', text: 'A correction applies to the photos of one folder (and its sub-folders) only. Example: the lens detected as "Sony FE 28-200mm" in Konzerte/Astro is really the Tamron 28-200mm. The photo files are not changed.' }),
                 body,
             ]));
         }
@@ -316,6 +311,7 @@
             ['make', 'model', 'lens', 'year', 'scope'].forEach(function (k) {
                 if (state.filters[k]) { p.set(k, state.filters[k]); }
             });
+            if (state.folder) { p.set('folder', state.folder); }
             if (refresh) { p.set('refresh', '1'); }
             state.loading = true;
             state.error = null;
@@ -476,6 +472,43 @@
 
         // ---------- sections ----------
 
+        var folderTimer = null;
+        function searchFolders(q) {
+            clearTimeout(folderTimer);
+            folderTimer = setTimeout(function () {
+                request(urlFolders + '?q=' + encodeURIComponent(q) + '&scope=' + encodeURIComponent(state.filters.scope)).then(function (d) {
+                    state.folderSuggest = { q: q, list: d.folders || [] };
+                    render();
+                }).catch(function () { state.folderSuggest = null; });
+            }, 250);
+        }
+        function setFolder(path) {
+            state.folder = path;
+            state.folderSuggest = null;
+            state.photos.key = null;
+            load(false);
+        }
+        function folderFilter() {
+            var sug = state.folderSuggest;
+            var input = h('input', {
+                type: 'text', class: 'mpt-input', spellcheck: 'false', placeholder: 'any folder',
+                oninput: function (e) { searchFolders(e.target.value); },
+                onkeydown: function (e) { if (e.key === 'Enter') { setFolder(e.target.value.trim()); } },
+            });
+            input.value = state.folder;
+            var list = sug && sug.list.length ? h('div', { class: 'mpt-suggest' }, sug.list.map(function (f) {
+                return h('button', { type: 'button', class: 'mpt-suggest-item', onclick: function () { setFolder(f.path); } }, [
+                    h('span', { text: f.path }), h('span', { class: 'mpt-suggest-count', text: fmtInt(f.count) }),
+                ]);
+            })) : null;
+            return h('label', { class: 'mpt-field mpt-field-wide mpt-folder-field' }, [
+                h('span', { text: 'Folder (includes sub-folders)' }),
+                input,
+                list,
+                state.folder ? h('button', { class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Remove folder filter', onclick: function () { setFolder(''); } }) : null,
+            ]);
+        }
+
         function renderFilters() {
             var f = state.filters;
             var g = state.data ? state.data.gear : { years: [] };
@@ -488,16 +521,17 @@
             var scopeOpts = [['timeline', 'Memories timeline folder(s)'], ['all', 'All my files']];
 
             return h('div', { class: 'mpt-filters' }, [
+                folderFilter(),
                 select('Make', f.make, makeOpts, function (v) { setFilter('make', v); }),
                 select('Model', f.model, modelOpts, function (v) { setFilter('model', v); }, !f.make),
                 select('Lens', f.lens, lensOpts, function (v) { setFilter('lens', v); }),
                 select('Year', f.year, yearOpts, function (v) { setFilter('year', v); }),
                 select('Scope', f.scope, scopeOpts, function (v) { setFilter('scope', v); }),
                 h('button', { class: 'mpt-btn', type: 'button', onclick: function () { load(true); }, text: 'Refresh' }),
-                (f.make || f.model || f.lens || f.year)
+                (f.make || f.model || f.lens || f.year || state.folder)
                     ? h('button', {
                         class: 'mpt-btn mpt-btn-ghost', type: 'button', text: 'Clear filters',
-                        onclick: function () { f.make = ''; f.model = ''; f.lens = ''; f.year = ''; load(false); },
+                        onclick: function () { f.make = ''; f.model = ''; f.lens = ''; f.year = ''; state.folder = ''; load(false); },
                     })
                     : null,
             ]);
@@ -619,7 +653,7 @@
                         onclick: function () {
                             fx.editing = fx.editing === e.key ? null : e.key;
                             fx.name = e.name;
-                            fx.bodyOnly = false;
+                            fx.folder = state.folder || '';
                             fx.error = null;
                             render();
                         },
@@ -707,6 +741,7 @@
             ['make', 'model', 'lens', 'year', 'scope'].forEach(function (k) {
                 if (state.filters[k]) { p.set(k, state.filters[k]); }
             });
+            if (state.folder) { p.set('folder', state.folder); }
             var d = state.drill;
             if (d) {
                 p.set(d.param, String(d.key));

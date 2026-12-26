@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace OCA\MemoriesPowerTools\Controller;
 
+use OCA\MemoriesPowerTools\Service\LensCorrectionService;
 use OCA\MemoriesPowerTools\Service\PhotoSearchService;
 use OCA\MemoriesPowerTools\Service\ShotFilter;
 use OCP\App\IAppManager;
@@ -42,6 +43,7 @@ class PhotosController extends Controller {
         string $model = '',
         string $lens = '',
         string $year = '',
+        string $folder = '',
         string $scope = 'timeline',
         string $focal = '',
         string $equiv = '',
@@ -81,6 +83,7 @@ class PhotosController extends Controller {
             hour: $this->num($hour, 0, 23),
             weekday: $this->num($weekday, 0, 6),
             month: $this->num($month, 0, 11),
+            folder: ($folderPath = trim(LensCorrectionService::clean($folder, 190), '/')) !== '' ? $folderPath : null,
         );
 
         try {

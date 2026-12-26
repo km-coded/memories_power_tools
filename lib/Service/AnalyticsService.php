@@ -30,7 +30,7 @@ final class AnalyticsService {
     }
 
     /**
-     * @param array{make:?string,model:?string,lens:?string,year:?int} $filters
+     * @param array{make:?string,model:?string,lens:?string,year:?int,folder?:?string} $filters
      * @return array<string,mixed>
      */
     public function analyze(string $uid, array $filters, string $scopeMode, bool $refresh): array {
@@ -57,10 +57,19 @@ final class AnalyticsService {
         $skipped = 0;
         $devices = [DeviceClassifier::CAMERA => 0, DeviceClassifier::SMARTPHONE => 0, DeviceClassifier::ACTION => 0];
         $excluded = [DeviceClassifier::SMARTPHONE => 0, DeviceClassifier::ACTION => 0];
+        $folder = $filters['folder'] ?? null;
+        $needPath = $folder !== null || $corrections->usesPaths();
 
         foreach ($this->repository->iterate($scope) as $row) {
             if ($groups->isHidden((int)$row['fileid'])) {
                 continue; // represented by its RAW/JPEG partner
+            }
+            $vpath = null;
+            if ($needPath) {
+                $vpath = $this->repository->virtualPath($scope, (int)$row['storage'], (string)$row['path']);
+                if ($folder !== null && !LensCorrections::under($vpath, $folder)) {
+                    continue; // outside the selected folder: neither equipment nor statistics
+                }
             }
             $exif = $row['exif'];
             if (is_string($exif)) {
@@ -72,7 +81,7 @@ final class AnalyticsService {
             }
 
             $exif = $this->repository->enrich($exif, $row['x_data'] ?? null);
-            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings, $corrections);
+            $shot = $this->normalizer->fromExif($exif, $row['datetaken'] ?? null, $row['epoch'] ?? null, $settings, $corrections, $vpath);
             $devices[$shot->device]++;
             if ($shot->device === DeviceClassifier::SMARTPHONE && $settings->excludeSmartphones) {
                 $excluded[DeviceClassifier::SMARTPHONE]++;
@@ -114,7 +123,7 @@ final class AnalyticsService {
         return $result;
     }
 
-    /** @param array{make:?string,model:?string,lens:?string,year:?int} $f */
+    /** @param array{make:?string,model:?string,lens:?string,year:?int,folder?:?string} $f */
     private function matches(Shot $s, array $f): bool {
         if ($f['make'] !== null && ($s->make ?? self::UNKNOWN) !== $f['make']) {
             return false;

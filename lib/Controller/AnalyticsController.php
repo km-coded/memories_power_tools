@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace OCA\MemoriesPowerTools\Controller;
 
 use OCA\MemoriesPowerTools\Service\AnalyticsService;
+use OCA\MemoriesPowerTools\Service\LensCorrectionService;
 use OCP\App\IAppManager;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -30,7 +31,7 @@ class AnalyticsController extends Controller {
     /**
      * Equipment overview (always whole scope) plus statistics (filtered).
      *
-     * Query: make, model, lens (keys from the gear tree), year, scope=timeline|all, refresh=1
+     * Query: make, model, lens (keys from the gear tree), year, folder (path in the file tree, also limits the equipment lists), scope=timeline|all, refresh=1
      */
     #[NoAdminRequired]
     public function show(
@@ -38,6 +39,7 @@ class AnalyticsController extends Controller {
         string $model = '',
         string $lens = '',
         string $year = '',
+        string $folder = '',
         string $scope = 'timeline',
         string $refresh = '',
     ): JSONResponse {
@@ -63,6 +65,7 @@ class AnalyticsController extends Controller {
             'model' => $model !== '' ? $model : null,
             'lens' => $lens !== '' ? $lens : null,
             'year' => (ctype_digit($year) && (int)$year >= 1900 && (int)$year <= 2200) ? (int)$year : null,
+            'folder' => ($folderPath = trim(LensCorrectionService::clean($folder, 190), '/')) !== '' ? $folderPath : null,
         ];
         $scopeMode = $scope === 'all' ? 'all' : 'timeline';
 
