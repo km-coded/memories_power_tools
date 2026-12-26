@@ -228,10 +228,9 @@
                 .sort(function (a, b) { return b.count - a.count || a.name.localeCompare(b.name); });
         }
 
+        // the make list always shows every make, so switching from one make to another is one step
         function makeOptions() {
-            var f = state.filters;
-            return aggregate(leaves().filter(function (l) { return !f.lens || l.ln.key === f.lens; }),
-                function (l) { return l.mk; });
+            return aggregate(leaves(), function (l) { return l.mk; });
         }
         function modelOptions() {
             var f = state.filters;

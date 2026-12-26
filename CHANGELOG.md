@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3
+
+- The make filter always lists every make, also when a lens is selected, so switching from one make to another takes one step. Choosing a make still resets the model, drops a lens that was never used with that make, and narrows the model and lens lists to what exists for it.
+- info.xml: website, bug tracker and repository point to https://github.com/km-coded/memories_power_tools.
+
 ## 0.9.2
 
 - EXIF index: every row remembers the version of the field list it was read with (`extractor_version`, a plain number in the code, currently 1). When a later version reads more fields, rows with an older number are read again by the next `occ memories_power_tools:index` run, without `--mode=all` and without emptying the table. Existing rows count as version 1, so the update itself reads nothing again. Settings -> EXIF index shows how many rows are outdated.
