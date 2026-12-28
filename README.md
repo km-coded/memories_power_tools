@@ -27,21 +27,34 @@ A standalone Nextcloud app that extends [Memories](https://github.com/pulsejet/m
 
 Nextcloud's standard `info.xml` dependency schema does not provide a general app-to-app dependency declaration. Therefore this scaffold checks Memories at runtime instead of pretending that the app-store metadata enforces the dependency.
 
-## Install for development
+## Installation
 
-Copy or symlink this folder to your Nextcloud `custom_apps` directory:
+### From a release ZIP (recommended)
 
-```bash
-ln -s /path/to/memories_power_tools /path/to/nextcloud/custom_apps/memories_power_tools
-```
-
-Enable it:
+Extract the archive into the Nextcloud apps folder, then enable the app:
 
 ```bash
-sudo -u www-data php occ app:enable memories_power_tools
+cd /var/www/nextcloud/apps
+sudo unzip /path/to/memories_power_tools-x.y.z.zip
+sudo chown -R www-data:www-data memories_power_tools
+sudo -u www-data php ../occ app:enable memories_power_tools
+sudo -u www-data php ../occ upgrade
 ```
 
-Open **Memories Power Tools** from the Nextcloud navigation.
+### From a git checkout
+
+Clone the repository into the apps folder instead of symlinking it:
+
+```bash
+cd /var/www/nextcloud/apps
+sudo git clone https://github.com/km-coded/memories_power_tools.git
+sudo chown -R www-data:www-data memories_power_tools
+sudo -u www-data php ../occ app:enable memories_power_tools
+sudo -u www-data php ../occ upgrade
+```
+
+The `custom_apps` folder is only needed if your Nextcloud uses a separate `custom_apps` directory (see `config/config.php`, key `apps_paths`). Check that before using it.
+
 
 ## API
 
