@@ -14,7 +14,7 @@
     <bugs>https://github.com/km-coded/memories_power_tools/issues</bugs>
     <repository type="git">https://github.com/km-coded/memories_power_tools.git</repository>
     <dependencies>
-        <nextcloud min-version="34"/>
+        <nextcloud min-version="30" max-version="32"/>
         <php min-version="8.3"/>
     </dependencies>
     <commands>
